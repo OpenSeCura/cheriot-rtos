@@ -1325,6 +1325,19 @@ namespace
 			sleep(2);
 		}
 
+		/*
+		 * The thread pool frees the lambda's heap copy after the lambda
+		 * returns, so `state == 3` can be seen before that free.  Wait for the
+		 * quota to come back before later tests check it.
+		 */
+		for (int sleeps = 0;
+		     heap_quota_remaining(MALLOC_CAPABILITY) != MALLOC_QUOTA;
+		     sleeps++)
+		{
+			TEST(sleeps < 100, "Thread pool did not free the lambda");
+			sleep(1);
+		}
+
 		debug_log("End of token hazard test");
 	}
 

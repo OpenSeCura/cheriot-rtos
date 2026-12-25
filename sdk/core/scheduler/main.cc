@@ -265,7 +265,7 @@ namespace
 
 		for (;;)
 		{
-			wfi();
+			__asm volatile("");
 		}
 	}
 

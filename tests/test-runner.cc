@@ -102,8 +102,8 @@ int __cheri_compartment("test_runner") run_tests()
 			Capability switcherCrossCall{switcherCrossCallRaw};
 			TEST(!switcherCrossCall.permissions().contains(Permission::Global),
 			     "Switcher cross-call sentry should be local");
-			TEST(switcherCrossCall.type() == CheriSealTypeSentryDisabling,
-			     "Switcher cross-call sentry should be IRQ-disabling forward "
+			TEST(switcherCrossCall.type() == CheriSealTypeSentryEnabling,
+			     "Switcher cross-call sentry should be IRQ-enabling forward "
 			     "sentry");
 		}
 

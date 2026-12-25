@@ -37,13 +37,14 @@ struct TrustedStackFrame
 /**
  * Each thread in the system has, and is identified by, its Trusted Stack.
  * These structures hold an activation frame (a TrustedStackFrame) for each
- * active cross-compartment call as well as a "spill" register context, used
- * mostly for preemption (but also as staging space when a thread is adopting a
- * new context as part of exception handlng).
+ * active cross-compartment call, the register context saved by the interrupt
+ * handler (everything before `xpark0`), and two slots in which the exception
+ * handler parks registers.
  */
 template<size_t NFrames>
 struct TrustedStackGeneric
 {
+	/// The PCC at which the thread resumes.
 	void  *mepcc;
 	void  *cra; // c1
 	void  *csp; // c2
@@ -61,7 +62,8 @@ struct TrustedStackGeneric
 	void  *ca4; // c14
 	void  *ca5; // c15
 	void  *hazardPointers;
-	size_t mstatus;
+	/// Bit 0: resume with interrupts enabled.
+	size_t mie;
 	size_t mcause;
 #ifdef CONFIG_MSHWM
 	uint32_t mshwm;
@@ -72,14 +74,15 @@ struct TrustedStackGeneric
 	 * The ID of the current thread.  Never modified during execution.
 	 */
 	uint16_t threadID;
-	// Padding up to multiple of 16-bytes.
-	uint8_t padding[
-#ifdef CONFIG_MSHWM
-	  12
-#else
-	  4
-#endif
-	];
+	/// The thread's mtval.
+	uint32_t mtval;
+	/// The thread's MePcc (the PCC of its last synchronous exception).
+	void *excPcc;
+	/// The thread's mscratchc.
+	void *mscratchc;
+	/// Exception handler parking slots (not part of the interrupt context).
+	void *xpark0;
+	void *xpark1;
 	/**
 	 * The trusted stack.  There is always one frame, describing the entry
 	 * point.  If this is popped then we have run off the stack and the thread

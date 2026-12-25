@@ -186,6 +186,11 @@
 	li				a1, TSTACKOFFSET_FIRSTFRAME + TrustedStackFrame_size
 	csh				a1, TrustedStack_offset_frameoffset(ca3)
 	cspecialw		mtdc, ca3
+	// Miscratchc (special register 27): the interrupt handler's view of the
+	// current thread's TrustedStack, bounded to the interrupt context.
+	li				a1, TSTACK_INTERRUPT_CONTEXT_SZ
+	csetboundsexact	ca1, ca3, a1
+	cspecialw		27, ca1
 	// Initialise the stack high-water mark registers
 	cgetbase		a1, csp
 	csrw			CSR_MSHWMB, a1
@@ -281,14 +286,11 @@
 	 */
 	zeroRegisters  sp, s0, a0, a1
 
-	// Enable external and timer interrupts.
-	li				t1, (MIE_MEIE | MIE_MTIE)
-	csrs			mie, t1
 	// Globally enable interrupts.
-	csrsi			mstatus, MSTATUS_MIE
+	csrsi			mie, MIE_ENABLE
 
 	// Note: In theory, we should drop ASR permission from pcc here, but we
-	// don't really need to because there's no data processed by the wfi loop
+	// don't really need to because there's no data processed by the idle loop
 	// that would allow an attacker to do anything useful.
 
 	/*
@@ -298,9 +300,9 @@
 	 */
 	ecall
 
-	// The idle thread sleeps and only waits for interrupts.
+	// The idle thread only yields (wfi is an illegal instruction).
 .Lidle_loop:
-	wfi
+	ecall
 	j				.Lidle_loop
 
 .size start, . - start

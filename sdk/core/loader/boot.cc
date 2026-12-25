@@ -1060,17 +1060,13 @@ namespace
 			threadHazardPointers.bounds() = HazardPointerSpace;
 			threadTStack->hazardPointers  = threadHazardPointers;
 
-			// Enable previous level interrupts and set the previous exception
-			// level to M mode.
-			threadTStack->mstatus =
-			  (priv::MSTATUS_MPIE |
-			   (priv::MSTATUS_PRV_M << priv::MSTATUS_MPP_SHIFT));
-			// If this entry point is interrupt disabled, clear the previous
-			// interrupt-enabled bit (after mret, interrupts will not be
-			// enabled)
+			// The thread starts with interrupts enabled unless this entry
+			// point is interrupt disabled (see the context install path in
+			// switcher/entry.S).
+			threadTStack->mie = priv::MIE_ENABLE;
 			if (entry->interrupt_status() == InterruptStatus::Disabled)
 			{
-				threadTStack->mstatus &= ~MSTATUS_MPIE;
+				threadTStack->mie &= ~priv::MIE_ENABLE;
 			}
 #ifdef CONFIG_MSHWM
 			threadTStack->mshwm  = stack.top();
@@ -1358,7 +1354,7 @@ extern "C" void loader_entry_point(SchedulerEntryInfo &ret,
 	switcherPCC.address() = switcherPCC.base() + switcherEntry->functionStart;
 	Debug::log("Setting compartment switcher address: {}",
 	           switcherPCC.address());
-	switcherPCC = seal_entry(switcherPCC, InterruptStatus::Disabled);
+	switcherPCC = seal_entry(switcherPCC, InterruptStatus::Enabled);
 
 	auto setSealingKey =
 	  [](const auto   &compartment,
@@ -1586,6 +1582,12 @@ extern "C" void loader_entry_point(SchedulerEntryInfo &ret,
 	exceptionEntry.address() = LA_ABS(exception_entry_asm);
 	asm volatile("cspecialw mtcc, %0" ::"C"(exceptionEntry.get()));
 	Debug::log("Set exception entry point to {}", exceptionEntry);
+
+	// Set up the interrupt entry point (Mitcc, special register 25)
+	auto interruptEntry = build_pcc<SwitcherPccPermissions>(imgHdr.switcher);
+	interruptEntry.address() = LA_ABS(interrupt_entry_asm);
+	asm volatile("cspecialw 25, %0" ::"C"(interruptEntry.get()));
+	Debug::log("Set interrupt entry point to {}", interruptEntry);
 
 	// Set the scheduler entry point to the scheduler_entry export.
 	// TODO: We should probably have a separate scheduler linker script that

@@ -53,7 +53,6 @@ namespace priv
 		val;                                                                   \
 	})
 
-#define wfi() __asm volatile("wfi")
 
 	constexpr size_t MCAUSE_INTR      = (1u << 31);
 	constexpr size_t MCAUSE_CODE_MASK = (~MCAUSE_INTR);
@@ -143,30 +142,28 @@ namespace priv
 	constexpr size_t MIE_HEIP = (1 << 10);
 	constexpr size_t MIP_MEIP = (1 << 11);
 
+	/// The mie CSR (0x304) holds only the global interrupt enable, in bit 0.
+	constexpr size_t MIE_ENABLE = (1 << 0);
+
 	static inline size_t intr_disable(void)
 	{
 		size_t ret;
 
-		__asm volatile("csrrci %0, mstatus, %1"
+		__asm volatile("csrrci %0, mie, %1"
 		               : "=&r"(ret)
-		               : "i"(MSTATUS_AIE));
+		               : "i"(MIE_ENABLE));
 
-		return (ret & (MSTATUS_AIE));
-	}
-
-	static inline void mie_enable()
-	{
-		csr_set(mie, 0x880);
+		return (ret & (MIE_ENABLE));
 	}
 
 	static inline void intr_restore(size_t s)
 	{
-		__asm volatile("csrs mstatus, %0" ::"r"(s));
+		__asm volatile("csrs mie, %0" ::"r"(s));
 	}
 
 	static inline void intr_enable()
 	{
-		csr_set(mstatus, 0x08);
+		csr_set(mie, MIE_ENABLE);
 	}
 
 } // namespace priv
