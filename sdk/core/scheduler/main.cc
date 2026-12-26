@@ -327,7 +327,9 @@ namespace
 			{
 				return ret;
 			}
-			unsealed.~T();
+			// The destructor touches the scheduler's thread lists, so it runs
+			// with interrupts disabled; the allocator calls do not.
+			CHERI::with_interrupts_disabled([&]() { unsealed.~T(); });
 			return token_obj_destroy(heapCapability, T::sealing_type(), object);
 		});
 	}
@@ -694,6 +696,9 @@ __cheriot_minimum_stack(0xc0) int multiwaiter_wait(TimeoutArgument    timeout,
                                                    size_t newEventsCount)
 {
 	STACK_CHECK(0xc0);
+	// The whole wait runs with interrupts disabled, so that a wake cannot be
+	// lost between checking the events and suspending.
+	return CHERI::with_interrupts_disabled([&]() {
 	return typed_op<MultiWaiterInternal>(waiter, [&](MultiWaiterInternal &mw) {
 		if (newEventsCount > mw.capacity())
 		{
@@ -750,6 +755,7 @@ __cheriot_minimum_stack(0xc0) int multiwaiter_wait(TimeoutArgument    timeout,
 				}
 		}
 		return 0;
+	});
 	});
 }
 
