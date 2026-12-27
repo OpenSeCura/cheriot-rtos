@@ -62,15 +62,13 @@ struct TrustedStackGeneric
 	void  *ca4; // c14
 	void  *ca5; // c15
 	void  *hazardPointers;
-	/// Bit 0: resume with interrupts enabled.
-	size_t mie;
-	size_t mcause;
+	/// The thread's mtval.
+	uint32_t mtval;
+	size_t   mcause;
 #ifdef CONFIG_MSHWM
 	uint32_t mshwm;
 	uint32_t mshwmb;
 #endif
-	/// The thread's mtval.
-	uint32_t mtval;
 	/// The thread's MePcc (the PCC of its last synchronous exception).
 	void *excPcc;
 	/// The thread's mscratchc.

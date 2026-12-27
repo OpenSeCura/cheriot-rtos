@@ -1060,14 +1060,11 @@ namespace
 			threadHazardPointers.bounds() = HazardPointerSpace;
 			threadTStack->hazardPointers  = threadHazardPointers;
 
-			// The thread starts with interrupts enabled unless this entry
-			// point is interrupt disabled (see the context install path in
-			// switcher/entry.S).
-			threadTStack->mie = priv::MIE_ENABLE;
-			if (entry->interrupt_status() == InterruptStatus::Disabled)
-			{
-				threadTStack->mie &= ~priv::MIE_ENABLE;
-			}
+			// The switcher always resumes a thread with interrupts enabled,
+			// so that is how every thread must start.
+			Debug::Invariant(
+			  entry->interrupt_status() != InterruptStatus::Disabled,
+			  "Thread entry points must not have interrupts disabled");
 #ifdef CONFIG_MSHWM
 			threadTStack->mshwm  = stack.top();
 			threadTStack->mshwmb = stack.base();

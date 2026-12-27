@@ -20,7 +20,7 @@ EXPORT_ASSEMBLY_OFFSET(TrustedStack, ca3, 13 * 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, ca4, 14 * 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, ca5, 15 * 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, hazardPointers, 16 * 8)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, mie, 17 * 8)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, mtval, 17 * 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, mcause, (17 * 8) + 4)
 #ifdef CONFIG_MSHWM
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, mshwm, 18 * 8)
@@ -33,10 +33,10 @@ EXPORT_ASSEMBLY_OFFSET(TrustedStack, mshwmb, (18 * 8) + 4)
 #	define TSTACK_REGFRAME_SZ ((17 * 8) + (2 * 4))
 #endif
 /*
- * mtval (padded to 8 bytes), the saved MePcc and mscratchc, then frameoffset
- * and threadID (padded to 8 bytes), then the two exception parking slots.
+ * The saved MePcc and mscratchc, then frameoffset and threadID (padded to 8
+ * bytes), then the two exception parking slots.
  */
-#define TSTACK_HEADER_SZ 48
+#define TSTACK_HEADER_SZ 40
 // The basic trusted stack is the size of the save area, the header, and then
 // a single trusted stack frame used for the unwind state of the initial
 // thread. (8 * 3) is the size of TrustedStackFrame and will match the value
@@ -46,13 +46,12 @@ EXPORT_ASSEMBLY_SIZE(TrustedStack,
 EXPORT_ASSEMBLY_OFFSET(TrustedStack,
                        frames,
                        TSTACK_REGFRAME_SZ + TSTACK_HEADER_SZ)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, mtval, TSTACK_REGFRAME_SZ)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, excPcc, TSTACK_REGFRAME_SZ + 8)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, mscratchc, TSTACK_REGFRAME_SZ + 16)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, frameoffset, TSTACK_REGFRAME_SZ + 24)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, threadID, TSTACK_REGFRAME_SZ + 26)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark0, TSTACK_REGFRAME_SZ + 32)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark1, TSTACK_REGFRAME_SZ + 40)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, excPcc, TSTACK_REGFRAME_SZ)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, mscratchc, TSTACK_REGFRAME_SZ + 8)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, frameoffset, TSTACK_REGFRAME_SZ + 16)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, threadID, TSTACK_REGFRAME_SZ + 18)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark0, TSTACK_REGFRAME_SZ + 24)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark1, TSTACK_REGFRAME_SZ + 32)
 
 /*
  * The interrupt handler reaches the current thread's TrustedStack only

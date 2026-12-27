@@ -70,7 +70,6 @@ __attribute__((noinline, weak)) void *pcc_as_sentry()
 /**
  * Test suite entry point.  Runs all of the tests that we have defined.
  */
-[[cheriot::interrupt_state(disabled)]]
 int __cheri_compartment("test_runner") run_tests()
 {
 	print_version_information();
@@ -107,14 +106,14 @@ int __cheri_compartment("test_runner") run_tests()
 			     "sentry");
 		}
 
-		// This is started as an interrupts-disabled thread, make sure that it
-		// really is!  This should always be CheriSealTypeReturnSentryDisabling,
+		// Threads start with interrupts enabled, make sure that this one
+		// really did!  This should always be CheriSealTypeReturnSentryEnabling,
 		// but older ISA versions didn't have separate forward and backwards
-		// sentries and so allow any kind of interrupt-disabled sentry.
+		// sentries and so allow any kind of interrupt-enabled sentry.
 		Capability sealedPCC = pcc_as_sentry();
-		TEST((sealedPCC.type() == CheriSealTypeReturnSentryDisabling) ||
-		       (sealedPCC.type() == CheriSealTypeSentryDisabling),
-		     "Entry point does not run with interrupts disabled: {}",
+		TEST((sealedPCC.type() == CheriSealTypeReturnSentryEnabling) ||
+		       (sealedPCC.type() == CheriSealTypeSentryEnabling),
+		     "Entry point does not run with interrupts enabled: {}",
 		     sealedPCC);
 
 		// magic_enum is a pretty powerful stress-test of various bits of

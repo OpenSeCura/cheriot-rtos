@@ -16,9 +16,11 @@
  *
  * Design:
  *
- *  - The switcher never writes mtdc, except when the interrupt handler
- *    installs the thread chosen by the scheduler.  mtdc always holds the
- *    current thread's TrustedStack.
+ *  - mtdc holds the current thread's TrustedStack.  Only the interrupt handler
+ *    writes it: it clears mtdc before it calls the scheduler, and then installs
+ *    the thread chosen by the scheduler.  So mtdc is null exactly while the
+ *    scheduler handles an interrupt, and a fault with mtdc null halts the
+ *    machine: it is not the interrupted thread's fault.
  *  - The compartment call and compartment return paths run with interrupts
  *    enabled.  The call path is entered through an interrupt-enabling sentry;
  *    the return path starts by setting mie (the callee's return sentry may
@@ -34,11 +36,11 @@
  *  - The exception handler parks csp in mscratchc and branches on mcause.
  *    A yield (ecall) enables interrupts and sets MSIP, so that the interrupt
  *    handler switches threads at once; if the caller had interrupts disabled,
- *    they are disabled again when the thread resumes.  A fault with
- *    interrupts disabled enables them and unwinds the compartment invocation.
- *    Any other fault spills the register context onto the faulting
- *    compartment's stack (a compartment.h ErrorState) and calls the
- *    compartment's error handler, with interrupts enabled.
+ *    they are disabled again when the thread resumes.  A fault enables
+ *    interrupts, spills the register context onto the faulting compartment's
+ *    stack (a compartment.h ErrorState) and calls the compartment's error
+ *    handler.  If the handler resumes the faulting code, that code runs with
+ *    interrupts enabled, even if it had disabled them.
  *  - Thread exit sets mcause to MCAUSE_THREAD_EXIT, enables interrupts and
  *    raises MSIP.
  *
@@ -81,10 +83,11 @@
 // A compartment.h ErrorState: the PCC and the 15 registers, as in a TrustedStack.
 #define ERROR_STATE_SIZE (16 * 8)
 
-// Permissions a stack needs to hold an ErrorState (stores of capabilities do not fault).
-#define ERROR_STATE_STORE_PERMS 0x44 /* SD | MC */
-// Permissions needed to read an ErrorState back.
-#define ERROR_STATE_LOAD_PERMS 0x60 /* LD | MC */
+/*
+ * Permissions that a capability needs for an ErrorState to be written or read
+ * through it.  Only stacks have StoreLocal.
+ */
+#define ERROR_STATE_PERMS 0x74 /* SL | SD | LD | MC */
 
 /*
  * Zero [base, top).  base names a capability register by its integer name;
@@ -402,14 +405,15 @@ exception_entry_asm:
 	mret
 
 /*
- * Start of fault handling.  A fault with interrupts disabled is not
- * recoverable: enable interrupts and unwind the compartment invocation (the
- * caller's return sentry restores the caller's setting).  Otherwise
- * interrupts stay enabled; park t0 and t1 in the TrustedStack.
+ * Start of fault handling.  If there is no current thread, the interrupt
+ * handler has faulted: halt.  Otherwise enable interrupts, and park t0 and t1
+ * in the TrustedStack.
  */
 .Lfault_entry:
-	csrrsi             sp, mie, MIE_ENABLE
-	beqz               sp, .Lcommon_force_unwind
+	cspecialr          csp, mtdc
+	cgettag            sp, csp
+	beqz               sp, .Linterrupt_halt
+	csrsi              mie, MIE_ENABLE
 	cspecialr          csp, mtdc
 	csc                ct0, TrustedStack_offset_xpark0(csp)
 	csc                ct1, TrustedStack_offset_xpark1(csp)
@@ -431,7 +435,7 @@ exception_entry_asm:
 .Lfault:
 	/*
 	 * Can the faulting stack hold an ErrorState below its stack pointer?  It
-	 * must be tagged, unsealed, able to store capabilities, and have room.
+	 * must be tagged, unsealed, have a stack's permissions, and have room.
 	 */
 	cspecialr          ct1, mscratchc
 	cgettag            t0, ct1
@@ -439,8 +443,8 @@ exception_entry_asm:
 	cgettype           t0, ct1
 	bnez               t0, .Lfault_no_stack
 	cgetperm           t0, ct1
-	andi               t0, t0, ERROR_STATE_STORE_PERMS
-	addi               t0, t0, -ERROR_STATE_STORE_PERMS
+	andi               t0, t0, ERROR_STATE_PERMS
+	addi               t0, t0, -ERROR_STATE_PERMS
 	bnez               t0, .Lfault_no_stack
 	// (Integer instructions read the address of ct1 without changing it.)
 	andi               t0, t1, 7
@@ -546,14 +550,14 @@ exception_entry_asm:
  */
 .Lfault_handler_return:
 	bnez               a0, .Lcommon_force_unwind
-	// The ErrorState must be readable.
+	// The ErrorState must be readable, and on a stack.
 	cgettag            t0, csp
 	beqz               t0, .Lcommon_force_unwind
 	cgettype           t0, csp
 	bnez               t0, .Lcommon_force_unwind
 	cgetperm           t0, csp
-	andi               t0, t0, ERROR_STATE_LOAD_PERMS
-	addi               t0, t0, -ERROR_STATE_LOAD_PERMS
+	andi               t0, t0, ERROR_STATE_PERMS
+	addi               t0, t0, -ERROR_STATE_PERMS
 	bnez               t0, .Lcommon_force_unwind
 	andi               t0, sp, 7
 	bnez               t0, .Lcommon_force_unwind
@@ -612,9 +616,10 @@ interrupt_entry_asm:
 	csrr               t2, CSR_MSHWMB
 	csw                t2, TrustedStack_offset_mshwmb(csp)
 #endif
-	// An interrupted thread had interrupts enabled.
-	li                 t2, MIE_ENABLE
-	csw                t2, TrustedStack_offset_mie(csp)
+	/*
+	 * mie is not saved: an interrupted thread had interrupts enabled, and the
+	 * loader starts every thread with interrupts enabled.
+	 */
 
 	/*
 	 * The cause for the scheduler: a software interrupt (yield or thread
@@ -636,7 +641,9 @@ interrupt_entry_asm:
 	 * TrustedStack *exception_entry(TrustedStack *sealedTStack, size_t mcause,
 	 *                               size_t mepc, size_t mtval)
 	 */
-	cspecialr          ca0, mtdc
+	// No current thread until the scheduler returns one (see .Lfault_entry).
+	li                 a0, 0
+	cspecialrw         ca0, mtdc, ca0
 	LoadCapPCC         cs0, .Lsealing_key_trusted_stacks
 	cseal              ca0, ca0, cs0
 	clc                ca2, TrustedStack_offset_mepcc(csp)
@@ -652,8 +659,8 @@ interrupt_entry_asm:
 	LoadCapPCC         ct0, .Lsealing_key_trusted_stacks
 	cunseal            ct0, ca0, ct0
 	cgettag            t1, ct0
-	beqz               t1, .Linterrupt_bad_thread
-	// Install the thread: the only write of mtdc in the switcher.
+	beqz               t1, .Linterrupt_halt
+	// Install the thread.
 	cspecialw          mtdc, ct0
 	li                 t1, TSTACK_INTERRUPT_CONTEXT_SZ
 	csetboundsexact    csp, ct0, t1
@@ -675,26 +682,18 @@ interrupt_entry_asm:
 	cspecialw          mscratchc, ct0
 	cspecialw          SCR_MISCRATCHC, csp
 	clc                ct0, TrustedStack_offset_mepcc(csp)
-	clw                t1, TrustedStack_offset_mie(csp)
-	andi               t1, t1, MIE_ENABLE
-	beqz               t1, .Linterrupt_resume_disabled
 	cspecialw          SCR_MIPCC, ct0
 	forall loadCsp cra, cgp, ctp, ct0, ct1, ct2, cs0, cs1, ca0, ca1, ca2, ca3, ca4, ca5, csp
 	sret                                    // MiRet
 
 /*
- * Only a new thread whose entry point is interrupt disabled starts with
- * interrupts disabled.  mret does not clear MSIP, so clear it here.
+ * The scheduler faulted while handling an interrupt, or returned something that
+ * is not a thread.  Halt, with interrupts disabled.
  */
-.Linterrupt_resume_disabled:
-	csrci              mip, MIP_MSIP
-	cspecialw          mepcc, ct0
-	forall loadCsp cra, cgp, ctp, ct0, ct1, ct2, cs0, cs1, ca0, ca1, ca2, ca3, ca4, ca5, csp
-	mret
-
-// The scheduler returned something that is not a thread.
-.Linterrupt_bad_thread:
-	j                  .Linterrupt_bad_thread
+.Linterrupt_halt:
+	csrci              mie, MIE_ENABLE
+1:
+	j                  1b
 
 /*******************************************************************************
  * Switcher-exported library functions.
