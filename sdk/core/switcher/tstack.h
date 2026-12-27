@@ -38,8 +38,8 @@ struct TrustedStackFrame
  * Each thread in the system has, and is identified by, its Trusted Stack.
  * These structures hold an activation frame (a TrustedStackFrame) for each
  * active cross-compartment call, the register context saved by the interrupt
- * handler (everything before `xpark0`), and two slots in which the exception
- * handler parks registers.
+ * handler (everything before `frameoffset`), and two slots in which the
+ * exception handler parks registers.
  */
 template<size_t NFrames>
 struct TrustedStackGeneric
@@ -69,17 +69,22 @@ struct TrustedStackGeneric
 	uint32_t mshwm;
 	uint32_t mshwmb;
 #endif
-	uint16_t frameoffset;
-	/**
-	 * The ID of the current thread.  Never modified during execution.
-	 */
-	uint16_t threadID;
 	/// The thread's mtval.
 	uint32_t mtval;
 	/// The thread's MePcc (the PCC of its last synchronous exception).
 	void *excPcc;
 	/// The thread's mscratchc.
 	void *mscratchc;
+	/**
+	 * Offset of the first unused frame.  This and the thread ID are not part of
+	 * the interrupt context, so they do not share a capability-sized word with
+	 * anything that is.
+	 */
+	uint16_t frameoffset;
+	/**
+	 * The ID of the current thread.  Never modified during execution.
+	 */
+	uint16_t threadID;
 	/// Exception handler parking slots (not part of the interrupt context).
 	void *xpark0;
 	void *xpark1;

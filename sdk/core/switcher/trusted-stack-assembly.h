@@ -33,10 +33,10 @@ EXPORT_ASSEMBLY_OFFSET(TrustedStack, mshwmb, (18 * 8) + 4)
 #	define TSTACK_REGFRAME_SZ ((17 * 8) + (2 * 4))
 #endif
 /*
- * frameoffset, threadID and mtval (8 bytes), then the saved MePcc and
- * mscratchc, then the two exception parking slots.
+ * mtval (padded to 8 bytes), the saved MePcc and mscratchc, then frameoffset
+ * and threadID (padded to 8 bytes), then the two exception parking slots.
  */
-#define TSTACK_HEADER_SZ 40
+#define TSTACK_HEADER_SZ 48
 // The basic trusted stack is the size of the save area, the header, and then
 // a single trusted stack frame used for the unwind state of the initial
 // thread. (8 * 3) is the size of TrustedStackFrame and will match the value
@@ -46,25 +46,24 @@ EXPORT_ASSEMBLY_SIZE(TrustedStack,
 EXPORT_ASSEMBLY_OFFSET(TrustedStack,
                        frames,
                        TSTACK_REGFRAME_SZ + TSTACK_HEADER_SZ)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, frameoffset, TSTACK_REGFRAME_SZ)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, threadID, TSTACK_REGFRAME_SZ + 2)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, mtval, TSTACK_REGFRAME_SZ + 4)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, mtval, TSTACK_REGFRAME_SZ)
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, excPcc, TSTACK_REGFRAME_SZ + 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStack, mscratchc, TSTACK_REGFRAME_SZ + 16)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark0, TSTACK_REGFRAME_SZ + 24)
-EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark1, TSTACK_REGFRAME_SZ + 32)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, frameoffset, TSTACK_REGFRAME_SZ + 24)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, threadID, TSTACK_REGFRAME_SZ + 26)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark0, TSTACK_REGFRAME_SZ + 32)
+EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark1, TSTACK_REGFRAME_SZ + 40)
 
 /*
  * The interrupt handler reaches the current thread's TrustedStack only
- * through a capability bounded to this prefix (it ends before the exception
- * parking slots and the frames).
+ * through a capability bounded to this prefix (it ends before frameoffset, the
+ * exception parking slots and the frames).
  */
-#define TSTACK_INTERRUPT_CONTEXT_SZ TrustedStack_offset_xpark0
+#define TSTACK_INTERRUPT_CONTEXT_SZ TrustedStack_offset_frameoffset
 
 EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, csp, 0)
 EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, calleeExportTable, 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, errorHandlerCount, 16)
 EXPORT_ASSEMBLY_SIZE(TrustedStackFrame, (8 * 3))
 
-#define TSTACKOFFSET_FIRSTFRAME                                                \
-	(TrustedStack_offset_frameoffset + TSTACK_HEADER_SZ)
+#define TSTACKOFFSET_FIRSTFRAME TrustedStack_offset_frames

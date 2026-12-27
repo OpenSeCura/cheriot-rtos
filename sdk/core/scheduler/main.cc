@@ -340,10 +340,10 @@ namespace
   scheduler_entry(const ThreadLoaderInfo *info)
 {
 	Debug::Invariant(Capability{info}.length() ==
-	                   sizeof(*info) * CONFIG_THREADS_NUM,
+	                   sizeof(*info) * (CONFIG_THREADS_NUM + 1),
 	                 "Thread info is {} bytes, expected {} for {} threads",
 	                 Capability{info}.length(),
-	                 sizeof(*info) * CONFIG_THREADS_NUM,
+	                 sizeof(*info) * (CONFIG_THREADS_NUM + 1),
 	                 CONFIG_THREADS_NUM);
 
 	for (size_t i = 0; auto *threadSpace : threadSpaces)
@@ -355,6 +355,7 @@ namespace
 		i++;
 	}
 
+	Thread::schedTStack = info[CONFIG_THREADS_NUM].trustedStack;
 	InterruptController::master_init();
 	Timer::interrupt_setup();
 
@@ -452,7 +453,7 @@ namespace
 		Timer::expiretimers();
 	}
 	auto newContext =
-	  schedNeeded ? Thread::schedule(sealedTStack) : sealedTStack;
+	  schedNeeded ? Thread::schedule() : sealedTStack;
 #if 0
 	Debug::log("Thread: {}",
 				Thread::current_get() ? Thread::current_get()->id_get() : 0);

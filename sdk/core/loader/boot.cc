@@ -1498,6 +1498,15 @@ extern "C" void loader_entry_point(SchedulerEntryInfo &ret,
 	Debug::log("Creating boot threads\n");
 	Debug::log("Thread infos: {}", ret.threads);
 	boot_threads_create(imgHdr, ret.threads);
+	// The last entry is the idle thread.
+	{
+		auto idle = build<TrustedStack,
+		                  Root::Type::TrustedStack,
+		                  Root::Permissions<Root::Type::TrustedStack>,
+		                  false>(LA_ABS(bootTStack), sizeof(TrustedStackGeneric<1>));
+		size_t last = Capability{ret.threads}.length() / sizeof(*ret.threads);
+		ret.threads[last - 1].trustedStack = idle.seal(trustedStackKey);
+	}
 	// Provide the switcher with the capabilities for entering the scheduler.
 	void *schedulerCGP = build_cgp(imgHdr.scheduler());
 	auto  exceptionEntryOffset =

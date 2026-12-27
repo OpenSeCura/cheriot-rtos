@@ -157,6 +157,7 @@
 	la_abs			s1, __thread_count
 	csetaddr		cs1, ca4, s1
 	clhu			s1, 0(cs1)
+	addi			s1, s1, 1 // One more, for the idle thread
 	li			t0, -ThreadLoaderInfo_size
 	mul			s1, s1, t0
 	cincoffset		csp, csp, s1
@@ -309,6 +310,7 @@
 
 	.section .loader_trusted_stack, "a", @progbits
 	.p2align 3
+	.globl bootTStack
 	.type bootTStack, @object
 	.size bootTStack, BOOT_TSTACK_SIZE
 bootTStack:

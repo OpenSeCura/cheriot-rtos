@@ -271,7 +271,7 @@ function main(boardPathSubstitutes, boardName, boardMixins)
 	-- thread trusted stacks over in the generated linker scripts.  The
 	-- loader component asserts that this value matches what the rest of
 	-- the system sees.
-	board.trusted_spill_size = board.stack_high_water_mark and 216 or 208
+	board.trusted_spill_size = board.stack_high_water_mark and 224 or 216
 
 	return {
 		info = board,

@@ -78,7 +78,7 @@ namespace
 		 * installed.
 		 */
 		static CHERI_SEALED(TrustedStack *)
-		  schedule(CHERI_SEALED(TrustedStack *) tstack)
+		  schedule()
 		{
 			ThreadImpl *th = current;
 
@@ -88,11 +88,6 @@ namespace
 				{
 					priorityList[th->priority] = th->next;
 				}
-				th->tStackPtr = tstack;
-			}
-			else
-			{
-				schedTStack = tstack;
 			}
 
 			current = priorityList[highestPriority];
@@ -332,6 +327,7 @@ namespace
 			current->list_remove(&priorityList[current->priority]);
 			current->priority_map_remove();
 			current->state = ThreadState::Exited;
+			current->tStackPtr = nullptr;
 			return (--threadCount) == 0;
 		}
 
