@@ -118,6 +118,19 @@
 	csw                zero, 8(\scratch)
 .endm
 
+/*
+ * Set
+ *  tp: the TrustedStack,
+ *  t2: the offset in it of the current TrustedStackFrame,
+ *  t1: that frame.
+ */
+.macro find_returning_frame
+	cspecialr          ctp, mtdc
+	clhu               t2, TrustedStack_offset_frameoffset(ctp)
+	addi               t2, t2, -TrustedStackFrame_size
+	cincoffset         ct1, ctp, t2
+.endm
+
 /// Store / load one register at its TrustedStack (or ErrorState) offset from csp or ct1.
 .macro storeCsp reg
 	csc                \reg, TrustedStack_offset_\reg(csp)
@@ -293,23 +306,26 @@ __Z26compartment_switcher_entryz:
 /*******************************************************************************
  * Compartment return.
  *
- * Entered through the return sentry given to a callee (or to a new thread by
- * the loader), with a0, a1: return values.  Pops the top TrustedStackFrame and
- * returns to its caller.
+ * Entered through the return sentry given to a callee, to an error handler, and
+ * (by the loader) to a new thread.  The top TrustedStackFrame says which is
+ * returning: its count is odd exactly while an error handler runs.
+ *
+ * For a callee, a0, a1: return values.  Pops the frame and returns to its
+ * caller.
  ******************************************************************************/
 	.globl switcher_after_compartment_call
 	.p2align 2
 switcher_after_compartment_call:
 	csrsi              mie, MIE_ENABLE
-.Lswitch_return:
-	cspecialr          ctp, mtdc
-	clear_hazard_slots ctp, ct2
-	clhu               t2, TrustedStack_offset_frameoffset(ctp)
-	addi               t2, t2, -TrustedStackFrame_size
+	find_returning_frame
+	clhu               t0, TrustedStackFrame_offset_errorHandlerCount(ct1)
+	andi               t0, t0, 1
+	bnez               t0, .Lfault_handler_return
+.Lswitch_pop_frame:
+	clear_hazard_slots ctp, ct0
 	li                 t0, TrustedStack_offset_frames
 	// Returning from the thread's entry point exits the thread.
 	bgeu               t0, t2, .Lthread_exit
-	cincoffset         ct1, ctp, t2
 	clc                csp, TrustedStackFrame_offset_csp(ct1)
 	// Pop before touching the caller's stack, so that a fault cannot loop.
 	csh                t2, TrustedStack_offset_frameoffset(ctp)
@@ -351,6 +367,11 @@ switcher_after_compartment_call:
 	li                 a0, -ENOTENOUGHTRUSTEDSTACK
 	li                 a1, 0
 	j                  .Lswitch_return_zero
+
+// Return from the switcher itself, with a0, a1: return values.
+.Lswitch_return:
+	find_returning_frame
+	j                  .Lswitch_pop_frame
 
 /*
  * Unwind the current compartment invocation: return -ECOMPARTMENTFAIL to its
@@ -542,13 +563,15 @@ exception_entry_asm:
 	csetaddr           cra, cra, t0
 	cincoffset         cra, cra, s1
 	zeroAllRegistersExcept ra, sp, gp, a0, a1, a2
-	cjalr              cra
+	// Returns to switcher_after_compartment_call, as a callee does.
+	j                  .Lswitch_call
 
 /*
- * The handler returns here, with a0: 0 to install the context at sp (an
- * ErrorState), anything else to unwind.
+ * An error handler has returned, with a0: 0 to install the context at sp (an
+ * ErrorState), anything else to unwind.  t1: the current frame.
  */
 .Lfault_handler_return:
+	cmove              ctp, ct1
 	bnez               a0, .Lcommon_force_unwind
 	// The ErrorState must be readable, and on a stack.
 	cgettag            t0, csp
@@ -567,10 +590,6 @@ exception_entry_asm:
 	addi               t0, t0, -ERROR_STATE_SIZE
 	bltu               t0, sp, .Lcommon_force_unwind
 
-	cspecialr          ct1, mtdc
-	clhu               t0, TrustedStack_offset_frameoffset(ct1)
-	addi               t0, t0, -TrustedStackFrame_size
-	cincoffset         ctp, ct1, t0
 	// The handler has returned: the count is even again.
 	clhu               t0, TrustedStackFrame_offset_errorHandlerCount(ctp)
 	addi               t0, t0, 1
