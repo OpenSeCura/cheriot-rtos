@@ -49,13 +49,14 @@ __cheri_libcall ptraddr_t stack_lowest_used_address(void);
  * It should be called from outer compartments' run loops and from places where
  * the caller is certain that error handling is making forward progress.
  *
- * Note: If this is called from an error handler that subsequently returns with
- * with install-context, the switcher will subtract one from this and set the
- * switcher error count to -1.  Because this is odd, the switcher will detect
- * the next invocation of the error handler as a double fault and will force
- * unwind.  Do not call this if you are currently in an error handler unless
- * you are jumping out via some mechanism that does *not* involve returning to
- * the switcher.
+ * Note: This also marks the error handler, if one is running, as finished.  The
+ * switcher uses that mark to tell a return from an error handler from a return
+ * from the compartment call.  An error handler that jumps out, rather than
+ * returning to the switcher, must therefore call this first: otherwise, the
+ * eventual return from the compartment call is treated as the error handler's.
+ * Conversely, an error handler that calls this must not then return to the
+ * switcher: that would return from the compartment call, with the handler's
+ * result as the call's return value.
  *
  * Returns the previous value of the invocation count.  The low bit is set if
  * an error handler is currently running, the remaining bits are the count.
