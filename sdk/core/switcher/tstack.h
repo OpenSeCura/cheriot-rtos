@@ -11,8 +11,7 @@
 struct TrustedStackFrame
 {
 	/**
-	 * Caller's stack pointer, at time of cross-compartment entry, pointing at
-	 * switcher's register spills (.Lswitch_entry_first_spill and following).
+	 * Caller's stack pointer, at time of cross-compartment entry.
 	 *
 	 * The address of this pointer is the (upper) limit of the stack capability
 	 * given to the callee.
@@ -32,6 +31,15 @@ struct TrustedStackFrame
 	 * will forcibly unwind the stack.
 	 */
 	uint16_t errorHandlerCount;
+	/**
+	 * The caller's callee-saved registers, globals pointer and return address.
+	 * They are here, not on the caller's stack, so that the callee cannot reach
+	 * them even if the caller gives it a pointer to that stack.
+	 */
+	void *cs0;
+	void *cs1;
+	void *cgp;
+	void *cra;
 };
 
 /**

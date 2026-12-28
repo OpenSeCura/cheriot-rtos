@@ -100,18 +100,17 @@ int exhaust_thread_stack()
 }
 
 /**
- * Arrange to exhaust the stack inside the cross-compartment switcher's spill of
- * callee-saved state.  The result should simply be an error return, rather than
- * a forced-unwind.
+ * Arrange to leave almost no stack for a cross-compartment call.  The result
+ * should simply be an error return, rather than a forced-unwind.
  */
 int exhaust_thread_stack_spill(__cheri_callback int (*fn)())
 {
 	/*
-	 * The switcher spills five callee-save registers, but only after it checks
-	 * for 16-byte alignment of the stack pointer (and its base).  Leave
-	 * insufficient space for the whole spill while preserving alignment.
+	 * The switcher checks for 16-byte alignment of the stack pointer (and its
+	 * base), and reserves 16 bytes at the top of the callee's stack.  Leave
+	 * nothing, which is too little for any callee.
 	 */
-	constexpr size_t Stackleft = 2 * sizeof(void *);
+	constexpr size_t Stackleft = 0;
 	static_assert((Stackleft & 0xf) == 0);
 
 	register auto      rfn asm("ct1") = fn;
@@ -134,7 +133,8 @@ int exhaust_thread_stack_spill(__cheri_callback int (*fn)())
 
 	  "cmove     csp, cs0\n"
 	  : /* outs */ "+C"(res)
-	  : /* ins */[stackleft] "i"(Stackleft)
+	  : /* ins */[stackleft] "i"(Stackleft),
+	    "C"(rfn)
 	  : /* clobbers */
 	  "cs0" /* scratch in asm above */,
 	  "ct2" /* scratch in asm above */,

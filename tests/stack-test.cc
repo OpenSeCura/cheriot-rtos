@@ -92,12 +92,12 @@ asm(".section .text\n"
     // Preserve the old stack
     "  cmove ct0, csp\n"
     // Add space to the requested size for the spill slots and the size of the
-    // stack that `test_small_stack` will use, plus the four capabilities that
-    // the switcher will spill for us.  We use 16 bytes to store the stack
-    // pointer and return address, `test_small_stack` uses the same amount: it
-    // needs to store the return address, and the ABI requires that stacks are
-    // 16-byte aligned and so it uses a full 16 bytes.
-    "  add a0, a0, 64\n"
+    // stack that `test_small_stack` will use.  We use 16 bytes to store the
+    // stack pointer and return address, `test_small_stack` uses the same
+    // amount: it needs to store the return address, and the ABI requires that
+    // stacks are 16-byte aligned and so it uses a full 16 bytes.  The switcher
+    // itself saves nothing on the stack.
+    "  add a0, a0, 32\n"
     // Get the base of the stack
     "  cgetbase a2, csp\n"
     // Move the stack pointer to the current base

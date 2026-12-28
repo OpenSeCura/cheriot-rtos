@@ -39,10 +39,10 @@ EXPORT_ASSEMBLY_OFFSET(TrustedStack, mshwmb, (18 * 8) + 4)
 #define TSTACK_HEADER_SZ 40
 // The basic trusted stack is the size of the save area, the header, and then
 // a single trusted stack frame used for the unwind state of the initial
-// thread. (8 * 3) is the size of TrustedStackFrame and will match the value
+// thread. (8 * 7) is the size of TrustedStackFrame and will match the value
 // below.
 EXPORT_ASSEMBLY_SIZE(TrustedStack,
-                     TSTACK_REGFRAME_SZ + TSTACK_HEADER_SZ + (8 * 3))
+                     TSTACK_REGFRAME_SZ + TSTACK_HEADER_SZ + (8 * 7))
 EXPORT_ASSEMBLY_OFFSET(TrustedStack,
                        frames,
                        TSTACK_REGFRAME_SZ + TSTACK_HEADER_SZ)
@@ -63,6 +63,10 @@ EXPORT_ASSEMBLY_OFFSET(TrustedStack, xpark1, TSTACK_REGFRAME_SZ + 32)
 EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, csp, 0)
 EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, calleeExportTable, 8)
 EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, errorHandlerCount, 16)
-EXPORT_ASSEMBLY_SIZE(TrustedStackFrame, (8 * 3))
+EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, cs0, 24)
+EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, cs1, 32)
+EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, cgp, 40)
+EXPORT_ASSEMBLY_OFFSET(TrustedStackFrame, cra, 48)
+EXPORT_ASSEMBLY_SIZE(TrustedStackFrame, (8 * 7))
 
 #define TSTACKOFFSET_FIRSTFRAME TrustedStack_offset_frames

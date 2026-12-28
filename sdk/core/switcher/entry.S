@@ -73,13 +73,6 @@
 
 #define MAX_FAULTS_PER_COMPARTMENT_CALL 1024
 
-// The caller's callee-saved registers, spilled on its stack by a call.
-#define SPILL_SLOT_cs0 0
-#define SPILL_SLOT_cs1 8
-#define SPILL_SLOT_cgp 16
-#define SPILL_SLOT_pcc 24
-#define SPILL_SLOT_SIZE 32
-
 // A compartment.h ErrorState: the PCC and the 15 registers, as in a TrustedStack.
 #define ERROR_STATE_SIZE (16 * 8)
 
@@ -129,6 +122,19 @@
 	clhu               t2, TrustedStack_offset_frameoffset(ctp)
 	addi               t2, t2, -TrustedStackFrame_size
 	cincoffset         ct1, ctp, t2
+.endm
+
+/*
+ * Pop the frame that find_returning_frame found, and restore the caller's
+ * registers from it.
+ */
+.macro pop_returning_frame
+	csh                t2, TrustedStack_offset_frameoffset(ctp)
+	clc                csp, TrustedStackFrame_offset_csp(ct1)
+	clc                cs0, TrustedStackFrame_offset_cs0(ct1)
+	clc                cs1, TrustedStackFrame_offset_cs1(ct1)
+	clc                cgp, TrustedStackFrame_offset_cgp(ct1)
+	clc                cra, TrustedStackFrame_offset_cra(ct1)
 .endm
 
 /// Store / load one register at its TrustedStack (or ErrorState) offset from csp or ct1.
@@ -202,50 +208,55 @@ __Z26compartment_switcher_entryz:
 	or                 tp, t2, sp
 	andi               tp, tp, 0xf
 	bnez               tp, .Lcommon_force_unwind
-	// Room for the spill?
+	// Is the stack pointer within the stack?
+	bltu               sp, t2, .Lcommon_force_unwind
 	cgettop            tp, csp
 	bltu               tp, sp, .Lcommon_force_unwind
-	sub                tp, sp, t2
-	li                 t2, SPILL_SLOT_SIZE
-	bltu               tp, t2, .Lswitch_no_room_to_spill
 
-	// Spill the caller's callee-saved registers and return address.
-	cincoffset         csp, csp, -SPILL_SLOT_SIZE
-	csc                cs0, SPILL_SLOT_cs0(csp)
-	csc                cs1, SPILL_SLOT_cs1(csp)
-	csc                cgp, SPILL_SLOT_cgp(csp)
-	csc                cra, SPILL_SLOT_pcc(csp)
-	// ra, gp, s0, s1: free
-
-	// Push a TrustedStackFrame.
+	// Room for another TrustedStackFrame?
 	cspecialr          ct2, mtdc
 	clear_hazard_slots ct2, ctp
 	clhu               tp, TrustedStack_offset_frameoffset(ct2)
-	cgetlen            s0, ct2
-	addi               s1, tp, TrustedStackFrame_size
-	bltu               s0, s1, .Lswitch_trusted_stack_exhausted
 	cincoffset         ctp, ct2, tp
+	cgettop            t2, ctp
+	sub                t2, t2, tp
+	addi               t2, t2, -TrustedStackFrame_size
+	bltz               t2, .Lswitch_trusted_stack_exhausted
+
+	/*
+	 * Push it, with the caller's stack pointer, callee-saved registers and
+	 * return address.  The callee cannot reach them there, whatever pointers
+	 * the caller gives it.
+	 */
 	csc                csp, TrustedStackFrame_offset_csp(ctp)
 	csc                cnull, TrustedStackFrame_offset_calleeExportTable(ctp)
 	csh                zero, TrustedStackFrame_offset_errorHandlerCount(ctp)
+	csc                cs0, TrustedStackFrame_offset_cs0(ctp)
+	csc                cs1, TrustedStackFrame_offset_cs1(ctp)
+	csc                cgp, TrustedStackFrame_offset_cgp(ctp)
+	csc                cra, TrustedStackFrame_offset_cra(ctp)
+	// ra, gp, s0, s1: free
+	cspecialr          ct2, mtdc
+	clhu               s1, TrustedStack_offset_frameoffset(ct2)
+	addi               s1, s1, TrustedStackFrame_size
 	csh                s1, TrustedStack_offset_frameoffset(ct2)
 	/*
-	 * From here on, a failure unwinds this (the callee's) frame and returns to
-	 * the caller.
+	 * From here on, refusing the call pops this frame and returns an error to
+	 * the caller.  Until the callee is accepted, the stack is not written.
 	 */
 
 	// Unseal the callee's export table entry.
 	LoadCapPCC         cs0, .Lunsealing_key_import_tables
 	cunseal            ct1, ct1, cs0
 	cgettag            s0, ct1
-	beqz               s0, .Lcommon_force_unwind
+	beqz               s0, .Lswitch_bad_callee
 	csc                ct1, TrustedStackFrame_offset_calleeExportTable(ctp)
 	clhu               s0, ExportEntry_offset_functionStart(ct1)
 	// s0: entry point offset; tp, t2: free
 
 	/*
-	 * The callee's stack is the caller's stack below the spill: bounds
-	 * [base, spill), cursor at the top rounded down to 16 bytes.
+	 * The callee's stack is the caller's stack below its stack pointer: bounds
+	 * [base, sp), cursor at the top rounded down to 16 bytes.
 	 */
 	cgetbase           tp, csp
 	cgetaddr           t2, csp
@@ -326,14 +337,8 @@ switcher_after_compartment_call:
 	li                 t0, TrustedStack_offset_frames
 	// Returning from the thread's entry point exits the thread.
 	bgeu               t0, t2, .Lthread_exit
-	clc                csp, TrustedStackFrame_offset_csp(ct1)
 	// Pop before touching the caller's stack, so that a fault cannot loop.
-	csh                t2, TrustedStack_offset_frameoffset(ctp)
-	clc                cs0, SPILL_SLOT_cs0(csp)
-	clc                cs1, SPILL_SLOT_cs1(csp)
-	clc                cgp, SPILL_SLOT_cgp(csp)
-	clc                cra, SPILL_SLOT_pcc(csp)
-	cincoffset         csp, csp, SPILL_SLOT_SIZE
+	pop_returning_frame
 	// Zero the callee's part of the stack.
 	csrr               tp, CSR_MSHWM
 	cgetaddr           t1, csp
@@ -344,26 +349,26 @@ switcher_after_compartment_call:
 	zeroAllRegistersExcept ra, sp, gp, s0, s1, a0, a1
 	cret
 
-// The callee's stack is too small: return an error through the return path.
+/*
+ * Refused calls: the callee never runs, and the caller gets an error.  The
+ * stack is as the caller left it.
+ */
+// The callee's stack is too small.
 .Lswitch_stack_too_small:
 	li                 a0, -ENOTENOUGHSTACK
-	li                 a1, 0
-	j                  .Lswitch_return
+	j                  .Lswitch_refuse
 
-// The caller's stack has no room for the spill: return an error at once.
-.Lswitch_no_room_to_spill:
-	li                 a0, -ENOTENOUGHSTACK
+// Not a sealed export table entry.
+.Lswitch_bad_callee:
+	li                 a0, -ECOMPARTMENTFAIL
+.Lswitch_refuse:
 	li                 a1, 0
-	zeroRegisters      tp, t0, t1, t2, a2, a3, a4, a5
-	cret
+	find_returning_frame
+	pop_returning_frame
+	j                  .Lswitch_return_zero
 
-// No room for another TrustedStackFrame: undo the spill and return an error.
+// No room for another TrustedStackFrame.  Nothing has been saved yet.
 .Lswitch_trusted_stack_exhausted:
-	clc                cs0, SPILL_SLOT_cs0(csp)
-	clc                cs1, SPILL_SLOT_cs1(csp)
-	clc                cgp, SPILL_SLOT_cgp(csp)
-	clc                cra, SPILL_SLOT_pcc(csp)
-	cincoffset         csp, csp, SPILL_SLOT_SIZE
 	li                 a0, -ENOTENOUGHTRUSTEDSTACK
 	li                 a1, 0
 	j                  .Lswitch_return_zero
