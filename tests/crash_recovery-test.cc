@@ -83,12 +83,15 @@ int test_crash_recovery()
 	TEST(crashes == 0, "Should not have crashed");
 	TEST(ret != nullptr, "Failed to notice crash");
 
-	ptraddr_t handlerCount = switcher_handler_invocation_count_reset();
-	TEST(handlerCount == crashes * 2,
-	     "Should have called handler 3 times (3 entries, 3 exits giving a "
-	     "total of {}), was {}",
-	     crashes * 2,
-	     handlerCount);
+	expectFault = true;
+	asm volatile("c.unimp");
+	TEST_EQUAL(switcher_handler_invocation_count_reset(),
+	           1,
+	           "Wrong count after one fault");
+	TEST_EQUAL(switcher_handler_invocation_count_reset(),
+	           0,
+	           "Wrong count after a reset");
+	crashes = 0;
 
 	// By default, we will be force unwound if we exceed 512 error-handler
 	// invocations.

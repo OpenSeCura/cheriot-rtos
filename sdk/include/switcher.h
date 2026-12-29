@@ -45,24 +45,37 @@ __cheri_libcall ptraddr_t stack_lowest_used_address(void);
 #endif
 
 /**
- * Resets the switcher's count of invocations.
+ * Marks the error handler of this compartment invocation, if one is running, as
+ * finished.
  *
- * Switcher place a limit on the number of times a compartment invocation may
- * fault (default 512).  This prevents a compartment from getting stuck
- * partially recovering from errors.  This function resets the count to zero.
- * It should be called from outer compartments' run loops and from places where
- * the caller is certain that error handling is making forward progress.
- *
- * Note: This also marks the error handler, if one is running, as finished.  The
- * switcher uses that mark to tell a return from an error handler from a return
- * from the compartment call.  An error handler that jumps out, rather than
- * returning to the switcher, must therefore call this first: otherwise, the
- * eventual return from the compartment call is treated as the error handler's.
+ * The switcher uses this mark to tell a return from an error handler from a
+ * return from the compartment call, and a fault in an error handler from a
+ * fault elsewhere.  An error handler that returns to the switcher does not need
+ * this.  One that jumps out instead must call it first: otherwise, the eventual
+ * return from the compartment call is treated as the error handler's.
  * Conversely, an error handler that calls this must not then return to the
  * switcher: that would return from the compartment call, with the handler's
  * result as the call's return value.
  *
- * Returns the previous value of the invocation count.  The low bit is set if
- * an error handler is currently running, the remaining bits are the count.
+ * This does not change the count of handled faults: only a fault whose error
+ * handler returns to the switcher counts towards the limit.  See
+ * `switcher_handler_invocation_count_reset`.
+ */
+__cheri_libcall void switcher_handler_finished(void);
+
+/**
+ * Resets the switcher's count of invocations.
+ *
+ * The switcher places a limit on the number of times a compartment invocation
+ * may fault (default 512).  This prevents a compartment from getting stuck
+ * partially recovering from errors.  This function resets the count to zero.
+ * It should be called from outer compartments' run loops and from places where
+ * the caller is certain that error handling is making forward progress.
+ *
+ * This does not mark a running error handler as finished, see
+ * `switcher_handler_finished`.
+ *
+ * Returns the previous count: the number of faults whose error handler has
+ * returned to the switcher.
  */
 __cheri_libcall uint16_t switcher_handler_invocation_count_reset(void);

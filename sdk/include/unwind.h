@@ -53,9 +53,10 @@ __always_inline static inline struct CleanupList **cleanup_list_head()
  * The equivalent of this code is run automatically if you add
  * `unwind_error_handler` as a dependency for your compartment.  If you
  * implement a stackfull error handler then you can call this function to
- * return to the last cleanup block.  Such error handlers should call
- * `switcher_handler_invocation_count_reset` if they do not wish the
- * compartment to be forcibly unwound after an error limit is reached.
+ * return to the last cleanup block.
+ *
+ * A fault handled this way does not count towards the limit after which the
+ * switcher forcibly unwinds the compartment, see `switcher_handler_finished`.
  *
  * This can also be called directly to unwind to the closest handler on the
  * stack.
@@ -65,7 +66,7 @@ __always_inline static inline void cleanup_unwind(void)
 	struct CleanupList **__head = cleanup_list_head();
 	struct CleanupList  *__top  = *__head;
 	*__head                     = __top->next;
-	switcher_handler_invocation_count_reset();
+	switcher_handler_finished();
 	longjmp(&__top->env, 1);
 }
 

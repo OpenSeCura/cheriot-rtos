@@ -736,13 +736,22 @@ interrupt_entry_asm:
 	.p2align 2
 	.type __Z23trusted_stack_has_spacei,@function
 __Z23trusted_stack_has_spacei:
+	// No if the multiplication below would overflow.
+	li                 a1, 0xffffffff / TrustedStackFrame_size
+	bgtu               a0, a1, 1f
 	li                 a2, TrustedStackFrame_size
 	mul                a2, a0, a2
 	cspecialr          ca0, mtdc
 	clhu               a1, TrustedStack_offset_frameoffset(ca0)
 	cgetlen            a0, ca0
 	sub                a0, a0, a1
-	sltu               a0, a2, a0
+	// Yes unless the space left is less than the space needed.
+	sltu               a0, a0, a2
+	xori               a0, a0, 1
+	j                  2f
+1:
+	li                 a0, 0
+2:
 	li                 a1, 0
 	li                 a2, 0
 	cret
@@ -799,7 +808,29 @@ __Z25stack_lowest_used_addressv:
 	cret
 #endif
 
-// Reset this invocation's error handler count; return the old count.
+/*
+ * Mark this invocation's error handler, if one is running, as finished: clear
+ * the low bit of its errorHandlerCount.
+ */
+	.p2align 2
+	.type __Z25switcher_handler_finishedv,@function
+__Z25switcher_handler_finishedv:
+	cspecialr          ca1, mtdc
+	clhu               a0, TrustedStack_offset_frameoffset(ca1)
+	addi               a0, a0, -TrustedStackFrame_size
+	cincoffset         ca1, ca1, a0
+	clhu               a0, TrustedStackFrame_offset_errorHandlerCount(ca1)
+	andi               a0, a0, -2
+	csh                a0, TrustedStackFrame_offset_errorHandlerCount(ca1)
+	li                 a0, 0
+	li                 a1, 0
+	cret
+
+/*
+ * Reset this invocation's count of handled faults to 0, and return the old
+ * count.  The low bit of errorHandlerCount, whether a handler is running, does
+ * not change.
+ */
 	.p2align 2
 	.type __Z39switcher_handler_invocation_count_resetv,@function
 __Z39switcher_handler_invocation_count_resetv:
@@ -807,9 +838,12 @@ __Z39switcher_handler_invocation_count_resetv:
 	clhu               a0, TrustedStack_offset_frameoffset(ca1)
 	addi               a0, a0, -TrustedStackFrame_size
 	cincoffset         ca1, ca1, a0
-	clh                a0, TrustedStackFrame_offset_errorHandlerCount(ca1)
-	csh                zero, TrustedStackFrame_offset_errorHandlerCount(ca1)
+	clhu               a0, TrustedStackFrame_offset_errorHandlerCount(ca1)
+	andi               a2, a0, 1
+	csh                a2, TrustedStackFrame_offset_errorHandlerCount(ca1)
+	srli               a0, a0, 1
 	li                 a1, 0
+	li                 a2, 0
 	cret
 
 /*
@@ -844,4 +878,5 @@ export __Z13thread_id_getv
 #ifndef CHERIOT_NO_ALLOCATOR
 export __Z25stack_lowest_used_addressv
 #endif
+export __Z25switcher_handler_finishedv
 export __Z39switcher_handler_invocation_count_resetv

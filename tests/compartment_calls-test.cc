@@ -57,6 +57,9 @@ int test_compartment_calls()
 	     "Trusted stack should have space for 7 more calls");
 	TEST(!trusted_stack_has_space(9),
 	     "Trusted stack should not have space for 9 more calls");
+	// 76695845 frames of 56 bytes overflow to 24 bytes.
+	TEST(!trusted_stack_has_space(76695845),
+	     "Trusted stack should not have space for 76695845 more calls");
 
 	CHERI::Capability<void> csp{__builtin_cheri_stack_get()};
 	CHERI::Capability<void> originalCSP{switcher_recover_stack()};
