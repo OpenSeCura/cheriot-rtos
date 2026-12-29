@@ -27,7 +27,9 @@ __compart_cgps = .;
     .scheduler_globals = .;
     *.scheduler.compartment(.data .data.* .sdata .sdata.*);
     .scheduler_bss_start = .;
-    *.scheduler.compartment(.sbss .sbss.* .bss .bss.*)
+    *.scheduler.compartment(.sbss .sbss.* .bss .bss.*);
+    # The loader takes the size in 4-byte units
+    . = ALIGN(4);
 }
 .scheduler_globals_end = .;
 
