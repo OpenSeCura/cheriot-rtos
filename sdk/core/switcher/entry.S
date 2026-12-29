@@ -45,7 +45,7 @@
  *    raises MSIP.
  *
  * The interfaces are those of the original switcher: the export and import
- * table formats, the TrustedStack frames, the scheduler's exception_entry, the
+ * table formats, the TrustedStack frames, the scheduler's pick_next_thread, the
  * error handler conventions and the exported library functions.
  */
 
@@ -671,8 +671,8 @@ interrupt_entry_asm:
 	li                 a1, MCAUSE_INTR_MEXT
 2:
 	/*
-	 * TrustedStack *exception_entry(TrustedStack *sealedTStack, size_t mcause,
-	 *                               size_t mepc, size_t mtval)
+	 * TrustedStack *pick_next_thread(TrustedStack *sealedTStack, size_t mcause,
+	 *                                size_t mepc, size_t mtval)
 	 */
 	// No current thread until the scheduler returns one (see .Lfault_entry).
 	li                 a0, 0

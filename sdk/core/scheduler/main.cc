@@ -337,7 +337,7 @@ namespace
 } // namespace
 
 [[cheriot::interrupt_state(disabled)]] int __cheri_compartment("scheduler")
-  scheduler_entry(const ThreadLoaderInfo *info)
+  init_threads(const ThreadLoaderInfo *info)
 {
 	Debug::Invariant(Capability{info}.length() ==
 	                   sizeof(*info) * (CONFIG_THREADS_NUM + 1),
@@ -364,10 +364,10 @@ namespace
 
 [[cheriot::interrupt_state(disabled)]] CHERI_SEALED(TrustedStack *)
   __cheri_compartment("scheduler")
-    exception_entry(CHERI_SEALED(TrustedStack *) sealedTStack,
-	                size_t mcause,
-	                size_t mepc,
-	                size_t mtval)
+    pick_next_thread(CHERI_SEALED(TrustedStack *) sealedTStack,
+	                 size_t mcause,
+	                 size_t mepc,
+	                 size_t mtval)
 {
 	if constexpr (DebugScheduler)
 	{
@@ -375,7 +375,7 @@ namespace
 		Capability returnAddress{__builtin_return_address(0)};
 		Debug::Assert(
 		  returnAddress.type() == CheriSealTypeReturnSentryDisabling,
-		  "Scheduler exception_entry called from IRQ-enabled context");
+		  "Scheduler pick_next_thread called from IRQ-enabled context");
 	}
 
 	// The cycle count value the last time the scheduler returned.

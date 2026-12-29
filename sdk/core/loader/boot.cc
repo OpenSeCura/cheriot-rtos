@@ -1510,24 +1510,24 @@ extern "C" void loader_entry_point(SchedulerEntryInfo &ret,
 	}
 	// Provide the switcher with the capabilities for entering the scheduler.
 	void *schedulerCGP = build_cgp(imgHdr.scheduler());
-	auto  exceptionEntryOffset =
+	auto  pickNextThreadOffset =
 	  build<ExportEntry>(
 	    imgHdr.scheduler().exportTable,
 	    LA_ABS(
 #if __has_extension(cheri_sealed_pointers) &&                                  \
   !defined(CHERIOT_NO_SEALED_POINTERS)
-	      __export_scheduler__Z15exception_entryU19__sealed_capabilityP19TrustedStackGenericILj0EEjjj
+	      __export_scheduler__Z16pick_next_threadU19__sealed_capabilityP19TrustedStackGenericILj0EEjjj
 #else
-	      __export_scheduler__Z15exception_entryP15TokenObjectTypejjj
+	      __export_scheduler__Z16pick_next_threadP15TokenObjectTypejjj
 #endif
 	      ))
 	    ->functionStart;
-	auto schedExceptionEntry = build_pcc(imgHdr.scheduler());
-	schedExceptionEntry.address() += exceptionEntryOffset;
-	schedExceptionEntry =
-	  seal_entry(schedExceptionEntry, InterruptStatus::Disabled);
+	auto schedPickNextThread = build_pcc(imgHdr.scheduler());
+	schedPickNextThread.address() += pickNextThreadOffset;
+	schedPickNextThread =
+	  seal_entry(schedPickNextThread, InterruptStatus::Disabled);
 	*build<void *>(imgHdr.switcher.code, imgHdr.switcher.scheduler_pcc()) =
-	  schedExceptionEntry;
+	  schedPickNextThread;
 	*build<void *>(imgHdr.switcher.code, imgHdr.switcher.scheduler_cgp()) =
 	  schedulerCGP;
 	// The scheduler will inherit our stack once we're done with it
@@ -1542,8 +1542,8 @@ extern "C" void loader_entry_point(SchedulerEntryInfo &ret,
 	*build<void *, Root::Type::RWStoreL>(imgHdr.switcher.code,
 	                                     imgHdr.switcher.scheduler_csp()) = csp;
 	Debug::log(
-	  "Scheduler exception entry configured:\nPCC: {}\nCGP: {}\nCSP: {}",
-	  schedExceptionEntry,
+	  "Scheduler pick_next_thread configured:\nPCC: {}\nCGP: {}\nCSP: {}",
+	  schedPickNextThread,
 	  schedulerCGP,
 	  csp);
 
@@ -1599,14 +1599,14 @@ extern "C" void loader_entry_point(SchedulerEntryInfo &ret,
 	asm volatile("cspecialw 25, %0" ::"C"(interruptEntry.get()));
 	Debug::log("Set interrupt entry point to {}", interruptEntry);
 
-	// Set the scheduler entry point to the scheduler_entry export.
+	// Set the scheduler entry point to the init_threads export.
 	// TODO: We should probably have a separate scheduler linker script that
 	// exposes this.  If the scheduler is no longer creating threads, we can
 	// probably just set up the trusted stack pointer to be the idle thread and
 	// invoke the exception entry point.
 	auto exportEntry = build<ExportEntry>(
 	  imgHdr.scheduler().exportTable,
-	  LA_ABS(__export_scheduler__Z15scheduler_entryPK16ThreadLoaderInfo));
+	  LA_ABS(__export_scheduler__Z12init_threadsPK16ThreadLoaderInfo));
 	exportEntry.without_permissions(Permission::Store);
 	Debug::Invariant(
 	  exportEntry->argument_register_count() == 1,
