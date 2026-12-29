@@ -691,12 +691,12 @@ __cheriot_minimum_stack(0x90) int multiwaiter_delete(
 	return deallocate<MultiWaiterInternal>(heapCapability, mw);
 }
 
-__cheriot_minimum_stack(0xc0) int multiwaiter_wait(TimeoutArgument    timeout,
+__cheriot_minimum_stack(0x110) int multiwaiter_wait(TimeoutArgument    timeout,
                                                    MultiWaiter        waiter,
                                                    EventWaiterSource *events,
                                                    size_t newEventsCount)
 {
-	STACK_CHECK(0xc0);
+	STACK_CHECK(0x110);
 	// The whole wait runs with interrupts disabled, so that a wake cannot be
 	// lost between checking the events and suspending.
 	return CHERI::with_interrupts_disabled([&]() {

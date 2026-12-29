@@ -36,11 +36,13 @@ __cheri_libcall void *switcher_recover_stack(void);
 __cheri_libcall void **switcher_thread_hazard_slots(void);
 #endif
 
+#ifndef CHERIOT_NO_ALLOCATOR
 /**
  * Returns the lowest address that has been stored to on the stack in this
  * compartment invocation.
  */
 __cheri_libcall ptraddr_t stack_lowest_used_address(void);
+#endif
 
 /**
  * Resets the switcher's count of invocations.

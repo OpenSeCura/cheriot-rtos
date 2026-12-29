@@ -790,12 +790,14 @@ __Z13thread_id_getv:
 	li                 a1, 0
 	cret
 
+#ifndef CHERIOT_NO_ALLOCATOR
 // The stack high-water mark.
 	.p2align 2
 	.type __Z25stack_lowest_used_addressv,@function
 __Z25stack_lowest_used_addressv:
 	csrr               a0, CSR_MSHWM
 	cret
+#endif
 
 // Reset this invocation's error handler count; return the old count.
 	.p2align 2
@@ -839,5 +841,7 @@ export __Z22switcher_recover_stackv
 export __Z28switcher_thread_hazard_slotsv
 #endif
 export __Z13thread_id_getv
+#ifndef CHERIOT_NO_ALLOCATOR
 export __Z25stack_lowest_used_addressv
+#endif
 export __Z39switcher_handler_invocation_count_resetv

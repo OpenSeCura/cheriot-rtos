@@ -1119,6 +1119,11 @@ namespace
 		 */
 		__always_inline ~StackUsageCheck()
 		{
+#ifdef CHERIOT_NO_ALLOCATOR
+			static_assert(Mode == StackCheckMode::Disabled,
+			              "Stack usage checks are not available in a build "
+			              "without the allocator");
+#else
 			if constexpr (Mode != StackCheckMode::Disabled)
 			{
 				ptraddr_t lowest = stack_lowest_used_address();
@@ -1160,6 +1165,7 @@ namespace
 					}
 				}
 			}
+#endif
 		}
 	};
 
