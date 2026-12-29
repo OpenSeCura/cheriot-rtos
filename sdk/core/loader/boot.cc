@@ -37,7 +37,7 @@ namespace
 	// we've captured that requirement above.
 	static_assert(alignof(TrustedStack) <= 16);
 
-	static_assert(sizeof(ErrorState) == offsetof(TrustedStack, hazardPointers));
+	static_assert(sizeof(ErrorState) == offsetof(TrustedStack, mtval));
 	static_assert(offsetof(ErrorState, pcc) == offsetof(TrustedStack, mepcc));
 	static_assert(offsetof(ErrorState, registers) ==
 	              offsetof(TrustedStack, cra));
@@ -940,6 +940,7 @@ namespace
 	 */
 	void boot_threads_create(const ImgHdr &image, ThreadLoaderInfo *threadInfo)
 	{
+#ifndef CHERIOT_NO_ALLOCATOR
 		// Two hazard pointers per thread.  More makes free slow, fewer is hard
 		// to use.
 		static constexpr size_t HazardPointersPerThread = 2;
@@ -960,6 +961,7 @@ namespace
 		  hazardPointers.length(),
 		  image.thread_count() * HazardPointerSpace,
 		  image.thread_count());
+#endif
 
 		/*
 		 * Construct a return sentry with which to populate initial thread
@@ -1054,11 +1056,13 @@ namespace
 			Debug::log("Thread's stack is {}", stack);
 			threadTStack->csp = stack;
 
+#ifndef CHERIOT_NO_ALLOCATOR
 			// Set up the space for hazard pointers.
 			Capability threadHazardPointers{hazardPointers};
 			threadHazardPointers.address() += (i * HazardPointerSpace);
 			threadHazardPointers.bounds() = HazardPointerSpace;
 			threadTStack->hazardPointers  = threadHazardPointers;
+#endif
 
 			// The switcher always resumes a thread with interrupts enabled,
 			// so that is how every thread must start.

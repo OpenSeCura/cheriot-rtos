@@ -226,7 +226,12 @@ namespace
 	// capability encoding and so might need revision if that changes.
 	void check_capability_set_inexact_at_most()
 	{
+#ifdef CHERIOT_NO_ALLOCATOR
+		alignas(16) static char buffer[3128];
+		void                   *p = buffer;
+#else
 		void *p = malloc(3128);
+#endif
 
 		debug_log("Test Capability::BoundsProxy::set_inexact_at_most with {}",
 		          p);
@@ -267,9 +272,12 @@ namespace
 			TEST(q.base() == q.address(), "set_inexact_at_most nonzero offset");
 		}
 
+#ifndef CHERIOT_NO_ALLOCATOR
 		free(p);
+#endif
 	}
 
+#ifndef CHERIOT_NO_ALLOCATOR
 	/**
 	 * This is a regression test for #368.  There are many different ways for
 	 * the compiler to generate a memcmp call and this manages to trigger one of
@@ -285,6 +293,7 @@ namespace
 		     "This test should never fail but exists to make sure that a "
 		     "comparison result is used");
 	}
+#endif
 
 	/**
 	 * Test CILS accessors
@@ -482,6 +491,7 @@ CHERIOT_INITIALISER(initialiser2, 456)
 
 volatile decltype(testString) *volatileString = &testString;
 
+#ifndef CHERIOT_NO_ALLOCATOR
 void check_sealed_scoping()
 {
 	Capability<void> o{MALLOC_CAPABILITY};
@@ -526,6 +536,7 @@ void check_sealed_scoping()
 	  "Skipping test for cheriot-sail#83 because the ISA version is too old.");
 #endif
 }
+#endif
 
 int test_misc()
 {
@@ -567,7 +578,9 @@ int test_misc()
 	check_strtol();
 	check_pointer_utilities();
 	check_capability_set_inexact_at_most();
+#ifndef CHERIOT_NO_ALLOCATOR
 	check_sealed_scoping();
+#endif
 	check_cils();
 	check_erroror();
 
@@ -603,7 +616,9 @@ int test_misc()
 	  SHARED_OBJECT_WITH_DATA_PERMISSIONS(void, test_word, true, false),
 	  4,
 	  {Permission::Global, Permission::Load});
+#ifndef CHERIOT_NO_ALLOCATOR
 	check_odd_memcmp();
+#endif
 	TEST_EQUAL(strnlen(*volatileString, 3),
 	           3,
 	           "Incorrect length from strnlen with length shorter than string");

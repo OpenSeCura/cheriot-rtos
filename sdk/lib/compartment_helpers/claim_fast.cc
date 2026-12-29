@@ -1,3 +1,6 @@
+// Ephemeral claims are claims on heap objects.
+#ifndef CHERIOT_NO_ALLOCATOR
+
 #include "cheri.hh"
 #include "compartment-macros.h"
 #include <allocator.h>
@@ -75,3 +78,5 @@ int heap_claim_ephemeral(TimeoutArgument timeout,
 	hazards[1] = nullptr;
 	return -EINVAL;
 }
+
+#endif

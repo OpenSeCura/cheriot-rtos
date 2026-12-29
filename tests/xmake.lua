@@ -32,7 +32,8 @@ rule("cheriot.test.phony")
         target:set("cheriot.type", "test-phony")
     end)
 
--- Helper to add a C++ test
+-- Helper to add a C++ test.  Tests that set needs_allocator are not built by
+-- default in configurations without the allocator.
 local defined_tests = {}
 local test_options = {}
 function test(name, opts)
@@ -45,13 +46,15 @@ function test(name, opts)
 
     option(option_name)
         set_category("tests")
-        add_deps("most-tests")
+        add_deps("most-tests", "allocator")
 
         -- https://github.com/xmake-io/xmake/issues/6419#issuecomment-2872975584
         on_check(function (option)
             if opts.not_most ~= true then
                 try { function ()
-                    option:set_value(option:dep("most-tests"):enabled())
+                    option:set_value(option:dep("most-tests"):enabled()
+                        and not (opts.needs_allocator
+                                 and not option:dep("allocator"):enabled()))
                 end }
             end
         end)
@@ -175,7 +178,7 @@ test("stack", { name = "Switcher stack handling" })
     add_deps("stack_integrity_thread")
 
 -- Test the thread pool
-test("thread_pool", { name = "Thread pool" })
+test("thread_pool", { name = "Thread pool", needs_allocator = true })
     add_deps("cxxrt")
 
 -- Test our support for global constructors
@@ -183,7 +186,7 @@ test("global_constructors", { compartment = false } )
     add_files("global_constructors-test.cc")
 
 -- Test queues
-test("queue", { name = "Queue" })
+test("queue", { name = "Queue", needs_allocator = true })
     add_deps("message_queue")
 
 -- Test the futex implementation
@@ -194,18 +197,18 @@ test("locks", { name = "Locks" })
     add_deps("cxxrt")
 
 -- Test the generic linked list from ds/
-test("list", { name = "List" })
+test("list", { name = "List", needs_allocator = true })
 
 -- Test that the event groups APIs work
-test("eventgroup", { name = "Event groups" })
+test("eventgroup", { name = "Event groups", needs_allocator = true })
     add_deps("cxxrt", "event_group")
 
 -- Test the multiwaiter
-test("multiwaiter", { name = "Multiwatier" })
+test("multiwaiter", { name = "Multiwatier", needs_allocator = true })
     add_deps("cxxrt", "message_queue")
 
 -- Test the allocator and the revoker.
-test("allocator", { name = "Allocator" })
+test("allocator", { name = "Allocator", needs_allocator = true })
     add_deps("cxxrt")
 
 -- Test Rust compilation and allocation.

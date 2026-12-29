@@ -167,8 +167,10 @@ int __cheri_compartment("test_runner") run_tests()
 		// Make sure that we don't print the trailing characters
 		debug_log("Trying to print std::string_view: {}",
 		          std::string_view{testString, 13});
+#ifndef CHERIOT_NO_ALLOCATOR
 		const std::string S = "I am a walrus"s;
 		debug_log("Trying to print std::string: {}", S);
+#endif
 		// Test stack pointer recovery in the root compartment.
 		CHERI::Capability<void> csp{__builtin_cheri_stack_get()};
 		CHERI::Capability<void> originalCSP{switcher_recover_stack()};

@@ -104,11 +104,16 @@
 3:
 .endm
 
-/// Clear the two hazard pointer slots of the thread whose TrustedStack is in tstack.
+/*
+ * Clear the two hazard pointer slots of the thread whose TrustedStack is in
+ * tstack.  They exist only if there is an allocator.
+ */
 .macro clear_hazard_slots tstack, scratch
+#ifndef CHERIOT_NO_ALLOCATOR
 	clc                \scratch, TrustedStack_offset_hazardPointers(\tstack)
 	csw                zero, 0(\scratch)
 	csw                zero, 8(\scratch)
+#endif
 .endm
 
 /*
@@ -763,6 +768,7 @@ __Z22switcher_recover_stackv:
 	li                 a2, 0
 	cret
 
+#ifndef CHERIOT_NO_ALLOCATOR
 // A store-only capability to this thread's hazard pointer slots.
 	.p2align 2
 	.type __Z28switcher_thread_hazard_slotsv,@function
@@ -770,6 +776,7 @@ __Z28switcher_thread_hazard_slotsv:
 	cspecialr          ca0, mtdc
 	clc                ca0, TrustedStack_offset_hazardPointers(ca0)
 	cret
+#endif
 
 // The current thread's ID (0 if there is no thread).
 	.p2align 2
@@ -828,7 +835,9 @@ __Z39switcher_handler_invocation_count_resetv:
 export __Z26compartment_switcher_entryz, __export_switcher
 export __Z23trusted_stack_has_spacei
 export __Z22switcher_recover_stackv
+#ifndef CHERIOT_NO_ALLOCATOR
 export __Z28switcher_thread_hazard_slotsv
+#endif
 export __Z13thread_id_getv
 export __Z25stack_lowest_used_addressv
 export __Z39switcher_handler_invocation_count_resetv

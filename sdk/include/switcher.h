@@ -27,12 +27,14 @@ __cheri_libcall _Bool trusted_stack_has_space(int requiredFrames);
  */
 __cheri_libcall void *switcher_recover_stack(void);
 
+#ifndef CHERIOT_NO_ALLOCATOR
 /**
  * Returns a store-only capability to two hazard pointer slots for the current
  * thread.  Objects stored here will not be deallocated until (at least) the
  * next cross-compartment call or until they are explicitly overwritten.
  */
 __cheri_libcall void **switcher_thread_hazard_slots(void);
+#endif
 
 /**
  * Returns the lowest address that has been stored to on the stack in this

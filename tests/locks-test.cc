@@ -10,10 +10,28 @@
 #include <thread_pool.h>
 
 using namespace CHERI;
+#ifndef CHERIOT_NO_ALLOCATOR
 using namespace thread_pool;
+#endif
 
 namespace
 {
+#ifdef CHERIOT_NO_ALLOCATOR
+	/**
+	 * `thread_pool::async` without a heap: moves the lambda to a global, one
+	 * for each lambda, and runs it from there.  The tests here never start one
+	 * lambda again until its previous run has finished.
+	 */
+	template<typename T>
+	int async(T &&lambda)
+	{
+		using Lambda = std::remove_cvref_t<T>;
+		alignas(Lambda) static char storage[sizeof(Lambda)];
+		new (storage) Lambda(std::move(lambda));
+		return thread_pool::async(
+		  []() { (*reinterpret_cast<Lambda *>(storage))(); });
+	}
+#endif
 
 	FlagLock                  flagLock;
 	FlagLockPriorityInherited flagLockPriorityInherited;

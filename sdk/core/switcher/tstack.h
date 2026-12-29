@@ -69,7 +69,6 @@ struct TrustedStackGeneric
 	void  *ca3; // c13
 	void  *ca4; // c14
 	void  *ca5; // c15
-	void  *hazardPointers;
 	/// The thread's mtval.
 	uint32_t mtval;
 	size_t   mcause;
@@ -91,6 +90,8 @@ struct TrustedStackGeneric
 	 * The ID of the current thread.  Never modified during execution.
 	 */
 	uint16_t threadID;
+	/// This thread's hazard pointer slots.  Null if there is no allocator.
+	void *hazardPointers;
 	/// Exception handler parking slots (not part of the interrupt context).
 	void *xpark0;
 	void *xpark1;

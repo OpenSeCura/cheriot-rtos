@@ -196,6 +196,7 @@
 	cgetbase		a1, csp
 	csrw			CSR_MSHWMB, a1
 	csrw			CSR_MSHWM, sp
+#ifndef CHERIOT_NO_ALLOCATOR
 	/*
 	 * Set up dummy hazard-pointer space in this trusted stack frame.
 	 * The switcher wants to zero this on call and return, so make sure that it
@@ -206,6 +207,7 @@
 	csetaddr		ca2, csp, a2
 	csetbounds		ca2, ca2, 16
 	csc				ca2, TrustedStack_offset_hazardPointers(ca3)
+#endif
 
 	/*
 	 * Clear most capability roots.

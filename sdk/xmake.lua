@@ -80,7 +80,7 @@ option("board-mixins")
 	set_category("board")
 
 option("allocator")
-	set_description("Build with the shared heap allocator compartment")
+	set_description("Build with the shared heap allocator compartment.  Without it, there is no dynamic allocation, and what exists only for it (the revoker, ephemeral claims and multiwaiters) is left out as well.")
 	set_default(true)
 	set_showmenu(true)
 
@@ -846,7 +846,9 @@ rule("cheriot.board.targets.conf")
 			return p:gsub("${(%w*)}", board_config.path_substitutes)
 		end
 
-		if board.revoker then
+		if not get_config("allocator") then
+			add_defines_each_dependency({ "CHERIOT_NO_ALLOCATOR" })
+		elseif board.revoker then
 			local temporal_defines = { "TEMPORAL_SAFETY" }
 			if board.revoker == "software" then
 				temporal_defines[#temporal_defines+1] = "SOFTWARE_REVOKER"
@@ -1011,6 +1013,9 @@ rule("cheriot.firmware.scheduler.threads")
 
 rule("cheriot.firmware.common_shared_objects")
 	after_load(function (target)
+		if not get_config("allocator") then
+			return
+		end
 		local threads = target:values("threads")
 		target:values_set("shared_objects", {
 			-- 32-bit counter for the hazard-pointer epoch.
@@ -1031,7 +1036,7 @@ rule("cheriot.firmware.ldscript.conf")
 		local board_target = target:deps()["cheriot.board"]
 		local board = board_target:get("cheriot.board_info")
 
-		local software_revoker = board.revoker == "software"
+		local software_revoker = get_config("allocator") and board.revoker == "software"
 
 		-- The heap, by default, starts immediately after globals and static shared objects
 		local heap_start = '.'
@@ -1404,7 +1409,7 @@ rule("cheriot.firmware")
 		target:add("deps", "cheriot.board")
 
 		local board = target:deps()["cheriot.board"]:get("cheriot.board_info")
-		if board.revoker == "software" then
+		if get_config("allocator") and board.revoker == "software" then
 			target:add('deps', "cheriot.software_revoker")
 		end
 	end)
