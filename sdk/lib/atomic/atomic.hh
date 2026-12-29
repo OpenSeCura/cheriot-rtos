@@ -15,6 +15,14 @@
 	  name, ret, __VA_ARGS__)
 
 /**
+ * As `DECLARE_ATOMIC_LIBCALL`, for a load or a store that is a single
+ * instruction.  It does not need interrupts disabled.
+ */
+#define DECLARE_ATOMIC_SINGLE_LIBCALL(name, ret, ...)                          \
+	[[cheriot::interrupt_state(enabled)]] CHERIOT_DECLARE_STANDARD_LIBCALL(    \
+	  name, ret, __VA_ARGS__)
+
+/**
  * Macro that defines a library function to implement an atomic load for the
  * specified size, using the specified type.
  *
@@ -22,8 +30,8 @@
  * single load for most cases of this, rather than needing a cross-library
  * call, so eventually this will go away.
  */
-#define DECLARE_ATOMIC_LOAD(size, type)                                        \
-	DECLARE_ATOMIC_LIBCALL(__atomic_load_##size, type, const type *, int);
+#define DECLARE_ATOMIC_LOAD(size, type, declare)                               \
+	declare(__atomic_load_##size, type, const type *, int);
 #define DEFINE_ATOMIC_LOAD(size, type)                                         \
 	type __atomic_load_##size(const type *ptr, int)                            \
 	{                                                                          \
@@ -39,8 +47,8 @@
  * single store for most cases of this, rather than needing a cross-library
  * call, so eventually this will go away.
  */
-#define DECLARE_ATOMIC_STORE(size, type)                                       \
-	DECLARE_ATOMIC_LIBCALL(__atomic_store_##size, void, type *, type, int);
+#define DECLARE_ATOMIC_STORE(size, type, declare)                              \
+	declare(__atomic_store_##size, void, type *, type, int);
 #define DEFINE_ATOMIC_STORE(size, type)                                        \
 	void __atomic_store_##size(type *ptr, type value, int)                     \
 	{                                                                          \
@@ -139,9 +147,10 @@
 		return 0;                                                              \
 	}
 
-#define DECLARE_ALL_ATOMIC_OPS(size, type)                                     \
-	DECLARE_ATOMIC_LOAD(size, type)                                            \
-	DECLARE_ATOMIC_STORE(size, type)                                           \
+/// `declare` is the macro to declare the load and the store with.
+#define DECLARE_ALL_ATOMIC_OPS(size, type, declare)                            \
+	DECLARE_ATOMIC_LOAD(size, type, declare)                                   \
+	DECLARE_ATOMIC_STORE(size, type, declare)                                  \
 	DECLARE_ATOMIC_EXCHANGE(size, type)                                        \
 	DECLARE_ATOMIC_COMPARE_EXCHANGE(size, type)                                \
 	DECLARE_ATOMIC_FETCH_OPS(size, type)
@@ -153,10 +162,11 @@
 	DEFINE_ATOMIC_COMPARE_EXCHANGE(size, type)                                 \
 	DEFINE_ATOMIC_FETCH_OPS(size, type)
 
-DECLARE_ALL_ATOMIC_OPS(1, uint8_t)
-DECLARE_ALL_ATOMIC_OPS(2, uint16_t)
-DECLARE_ALL_ATOMIC_OPS(4, uint32_t)
-DECLARE_ALL_ATOMIC_OPS(8, uint64_t)
+DECLARE_ALL_ATOMIC_OPS(1, uint8_t, DECLARE_ATOMIC_SINGLE_LIBCALL)
+DECLARE_ALL_ATOMIC_OPS(2, uint16_t, DECLARE_ATOMIC_SINGLE_LIBCALL)
+DECLARE_ALL_ATOMIC_OPS(4, uint32_t, DECLARE_ATOMIC_SINGLE_LIBCALL)
+// Two instructions each.
+DECLARE_ALL_ATOMIC_OPS(8, uint64_t, DECLARE_ATOMIC_LIBCALL)
 
 DECLARE_ATOMIC_LIBCALL(__atomic_compare_exchange_cap,
                        int,
@@ -165,8 +175,8 @@ DECLARE_ATOMIC_LIBCALL(__atomic_compare_exchange_cap,
                        void *,
                        int,
                        int);
-DECLARE_ATOMIC_LIBCALL(__atomic_load_cap, void *, void *const *, int)
-DECLARE_ATOMIC_LIBCALL(__atomic_store_cap, void, void **, void *, int)
+DECLARE_ATOMIC_SINGLE_LIBCALL(__atomic_load_cap, void *, void *const *, int)
+DECLARE_ATOMIC_SINGLE_LIBCALL(__atomic_store_cap, void, void **, void *, int)
 DECLARE_ATOMIC_LIBCALL(__atomic_exchange_cap, void *, void **, void *, int)
 
 /**

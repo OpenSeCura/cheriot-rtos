@@ -89,8 +89,10 @@ __sealingkey_dynamic:
 
   /*
    * Load software type tag.  This will not trap, thanks to above tag check and
-   * because IRQs are deferred (see our export entry below), unless the
-   * loader (static objects) or allocator (dynamic) are malicious and/or buggy.
+   * because the object cannot be freed since: static objects never are, and for
+   * dynamic ones IRQs are deferred (see our export entries below).  That is,
+   * unless the loader (static objects) or allocator (dynamic) are malicious
+   * and/or buggy.
    *
    * Note the negative displacement from ca2's cursor.
    */
@@ -146,7 +148,7 @@ _Z16token_obj_unsealP12TokenKeyTypeU19__sealed_capabilityPv:
 /**
  * An in-assembler implementation of
  *
- * [[cheriot::interrupt_state(disabled)]] void *__cheri_libcall
+ * [[cheriot::interrupt_state(enabled)]] void *__cheri_libcall
  * token_obj_unseal_static(struct TokenKeyType *, struct TokenObjectType *);
  *
  * The name has been manually mangled as per the C++ rules.
@@ -219,7 +221,7 @@ CHERIOT_EXPORT_LIBCALL \
 CHERIOT_EXPORT_LIBCALL \
   _Z23token_obj_unseal_staticP12TokenKeyTypeP15TokenObjectType, \
   0 /* No stack usage */, \
-  0b00010010 /* IRQs deferred, two argument registers */
+  0b00001010 /* IRQs enabled, two argument registers */
 
 CHERIOT_EXPORT_LIBCALL \
   _Z24token_obj_unseal_dynamicP12TokenKeyTypeP15TokenObjectType, \
@@ -238,7 +240,7 @@ CHERIOT_EXPORT_LIBCALL \
 CHERIOT_EXPORT_LIBCALL \
   _Z23token_obj_unseal_staticP12TokenKeyTypeU19__sealed_capabilityPv, \
   0 /* No stack usage */, \
-  0b00010010 /* IRQs deferred, two argument registers */
+  0b00001010 /* IRQs enabled, two argument registers */
 
 CHERIOT_EXPORT_LIBCALL \
   _Z24token_obj_unseal_dynamicP12TokenKeyTypeU19__sealed_capabilityPv, \

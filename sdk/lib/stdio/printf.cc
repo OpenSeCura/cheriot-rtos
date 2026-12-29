@@ -699,8 +699,7 @@ vsnprintf(char  *str, // NOLINT (clang-tidy spuriously thinks this should be
 	return (retval);
 }
 
-[[cheriot::interrupt_state(disabled)]] int __cheri_libcall
-vfprintf(FILE *stream, const char *fmt, va_list ap)
+int __cheri_libcall vfprintf(FILE *stream, const char *fmt, va_list ap)
 {
 	return kvprintf(
 	  fmt,

@@ -118,7 +118,7 @@ __cheri_compartment("allocator")
  * Returns the unsealed object if the key and object are valid and of the
  * correct type, null otherwise.
  */
-[[cheriot::interrupt_state(disabled)]] void *
+[[cheriot::interrupt_state(enabled)]] void *
   __cheri_libcall token_obj_unseal_static(TokenKey, CHERI_SEALED(void *));
 
 /**

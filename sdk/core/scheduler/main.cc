@@ -784,7 +784,7 @@ namespace
 	};
 } // namespace
 
-[[cheriot::interrupt_state(disabled)]] __cheriot_minimum_stack(
+__cheriot_minimum_stack(
   0x30) const uint32_t *interrupt_futex_get(InterruptCapability sealed)
 {
 	STACK_CHECK(0x30);
@@ -806,8 +806,7 @@ namespace
 	return result;
 }
 
-[[cheriot::interrupt_state(disabled)]] __cheriot_minimum_stack(
-  0x30) int interrupt_complete(InterruptCapability sealed)
+__cheriot_minimum_stack(0x30) int interrupt_complete(InterruptCapability sealed)
 {
 	STACK_CHECK(0x30);
 	auto *interruptCapability =
