@@ -449,18 +449,15 @@ exception_entry_asm:
 	csc                ct0, TrustedStack_offset_xpark0(csp)
 	csc                ct1, TrustedStack_offset_xpark1(csp)
 	/*
-	 * A fault in the switcher itself (same PCC base) unwinds.  An untagged PCC
-	 * is not the switcher's: it is from a jump to an invalid address, which is
-	 * the compartment's fault.
+	 * A fault in the switcher itself (same PCC base) unwinds.  So does a jump
+	 * to the switcher that is not allowed: it leaves an untagged PCC with the
+	 * same base.
 	 */
 	cspecialr          ct0, mepcc
-	cgettag            t1, ct0
-	beqz               t1, 1f
 	cgetbase           t0, ct0
 	auipcc             ct1, 0
 	cgetbase           t1, ct1
 	beq                t0, t1, .Lcommon_force_unwind
-1:
 	// No compartment invocation left: the thread exits.
 	clhu               t0, TrustedStack_offset_frameoffset(csp)
 	addi               t0, t0, -(TrustedStack_offset_frames + TrustedStackFrame_size)
