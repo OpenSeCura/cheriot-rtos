@@ -1081,7 +1081,10 @@ namespace
 			threadTStack->frameoffset = offsetof(TrustedStack, frames[1]);
 			threadTStack->frames[0].calleeExportTable =
 			  build(compartment.exportTable);
-			// Special case: The first frame has the initial csp.
+			// The first frame's saved csp points at the top of the stack, as
+			// if a caller had given the thread its whole stack.  The switcher
+			// recovers the stack of any invocation as [base, address).
+			stack.address()             = stack.top();
 			threadTStack->frames[0].csp = stack;
 
 			Debug::log("Thread's trusted stack is {}", threadTStack);

@@ -199,8 +199,10 @@ __Z26compartment_switcher_entryz:
 
 	/*
 	 * The caller's stack must be a tagged, unsealed, 16-byte aligned stack
-	 * capability with exactly the compartment stack permissions.  Otherwise
-	 * unwind the caller.
+	 * capability with exactly the compartment stack permissions, that starts
+	 * where the thread's stack does.  Otherwise unwind the caller.  If a caller
+	 * could raise the base, what the stack has used below it would not be
+	 * zeroed, and the high-water mark for it would be lost.
 	 */
 	cgettag            t2, csp
 	beqz               t2, .Lcommon_force_unwind
@@ -210,6 +212,8 @@ __Z26compartment_switcher_entryz:
 	li                 tp, COMPARTMENT_STACK_PERMISSIONS
 	bne                tp, t2, .Lcommon_force_unwind
 	cgetbase           t2, csp
+	csrr               tp, CSR_MSHWMB
+	bne                tp, t2, .Lcommon_force_unwind
 	or                 tp, t2, sp
 	andi               tp, tp, 0xf
 	bnez               tp, .Lcommon_force_unwind
@@ -469,6 +473,32 @@ exception_entry_asm:
  */
 .Lfault:
 	/*
+	 * Unwind if an error handler was running (the count is odd), or if this
+	 * invocation has faulted too often.  These checks come before anything is
+	 * written to the stack.
+	 */
+	clhu               t0, TrustedStack_offset_frameoffset(csp)
+	addi               t0, t0, -TrustedStackFrame_size
+	cincoffset         ct1, csp, t0
+	clhu               t1, TrustedStackFrame_offset_errorHandlerCount(ct1)
+	andi               t0, t1, 1
+	bnez               t0, .Lcommon_force_unwind
+	addi               t1, t1, 1
+	li                 t0, MAX_FAULTS_PER_COMPARTMENT_CALL
+	bgtu               t1, t0, .Lcommon_force_unwind
+	// Without a stackful handler, nothing is written to the stack either.
+	clhu               t0, TrustedStack_offset_frameoffset(csp)
+	addi               t0, t0, -TrustedStackFrame_size
+	cincoffset         ct1, csp, t0
+	clc                ct1, TrustedStackFrame_offset_calleeExportTable(ct1)
+	cgetbase           t0, ct1
+	csetaddr           ct1, ct1, t0
+	clhu               t0, ExportTable_offset_errorHandler(ct1)
+	addi               t0, t0, 1
+	srli               t0, t0, 16
+	bnez               t0, .Lfault_no_stack
+
+	/*
 	 * Can the faulting stack hold an ErrorState below its stack pointer?  It
 	 * must be tagged, unsealed, have a stack's permissions, and have room.
 	 */
@@ -504,7 +534,7 @@ exception_entry_asm:
 	csc                ct0, TrustedStack_offset_csp(ct1)
 	// All registers are free now.  ct1: the ErrorState.
 
-	// Look for a stackful error handler.
+	// The stackful error handler.
 	clhu               t0, TrustedStack_offset_frameoffset(csp)
 	addi               t0, t0, -TrustedStackFrame_size
 	cincoffset         ctp, csp, t0
@@ -512,16 +542,17 @@ exception_entry_asm:
 	cgetbase           s1, cs0
 	csetaddr           cs0, cs0, s1
 	clhu               s1, ExportTable_offset_errorHandler(cs0)
-	li                 t2, 0xffff
-	beq                s1, t2, .Lfault_try_stackless
-	// Stackful: a0 = the ErrorState (also the stack), a1 = mcause, a2 = mtval.
+	// a0 = the ErrorState (also the stack), a1 = mcause, a2 = mtval.
 	cmove              ca0, ct1
 	csrr               a1, mcause
 	csrr               a2, mtval
 	cmove              csp, ct1
 	j                  .Lfault_call_handler
 
-// The faulting register context is discarded.
+/*
+ * There is no stackful handler, or no room for its ErrorState: the faulting
+ * register context is discarded.  sp: TrustedStack.
+ */
 .Lfault_no_stack:
 	clhu               t0, TrustedStack_offset_frameoffset(csp)
 	addi               t0, t0, -TrustedStackFrame_size
@@ -530,29 +561,18 @@ exception_entry_asm:
 	cgetbase           s1, cs0
 	csetaddr           cs0, cs0, s1
 	li                 t2, 0xffff
-
-/*
- * sp: TrustedStack; tp: the current frame; s0: the callee's export table;
- * t2: 0xffff.
- */
-.Lfault_try_stackless:
 	clhu               s1, ExportTable_offset_errorHandlerStackless(cs0)
 	beq                s1, t2, .Lcommon_force_unwind
 	/*
 	 * Stackless: the stack is this invocation's stack as it was given to the
-	 * callee (cursor at its base), or the thread's initial stack for the
-	 * first frame.  a0 = mcause, a1 = mtval, a2 = 0.
+	 * callee (cursor at its base).  a0 = mcause, a1 = mtval, a2 = 0.
 	 */
 	clc                ct0, TrustedStackFrame_offset_csp(ctp)
-	cincoffset         ct1, csp, TrustedStack_offset_frames
-	cgetaddr           t1, ct1
-	beq                t1, tp, .Lfault_stackless_stack_ready
 	cgetbase           t1, ct0
 	cgetaddr           t2, ct0
 	sub                t2, t2, t1
 	csetaddr           ct0, ct0, t1
 	csetboundsrounddown ct0, ct0, t2
-.Lfault_stackless_stack_ready:
 	csrr               a0, mcause
 	csrr               a1, mtval
 	li                 a2, 0
@@ -566,11 +586,6 @@ exception_entry_asm:
 	clhu               t0, TrustedStackFrame_offset_errorHandlerCount(ctp)
 	addi               t0, t0, 1
 	csh                t0, TrustedStackFrame_offset_errorHandlerCount(ctp)
-	// An even count means a fault while a handler ran: unwind.
-	andi               t1, t0, 1
-	beqz               t1, .Lcommon_force_unwind
-	li                 t1, MAX_FAULTS_PER_COMPARTMENT_CALL
-	bgtu               t0, t1, .Lcommon_force_unwind
 	clc                cra, ExportTable_offset_pcc(cs0)
 	clc                cgp, ExportTable_offset_cgp(cs0)
 	cgetbase           t0, cra
@@ -582,10 +597,13 @@ exception_entry_asm:
 
 /*
  * An error handler has returned, with a0: 0 to install the context at sp (an
- * ErrorState), anything else to unwind.  t1: the current frame.
+ * ErrorState), anything else, including a tagged capability with address 0, to
+ * unwind.  t1: the current frame.
  */
 .Lfault_handler_return:
 	cmove              ctp, ct1
+	cgettag            t0, ca0
+	bnez               t0, .Lcommon_force_unwind
 	bnez               a0, .Lcommon_force_unwind
 	// The ErrorState must be readable, and on a stack.
 	cgettag            t0, csp
@@ -769,14 +787,11 @@ __Z22switcher_recover_stackv:
 	addi               a1, a1, -TrustedStackFrame_size
 	cincoffset         ca0, ca0, a1
 	clc                ca0, TrustedStackFrame_offset_csp(ca0)
-	li                 a2, TrustedStack_offset_frames
-	beq                a1, a2, 0f
 	cgetbase           a2, ca0
 	cgetaddr           a1, ca0
 	sub                a1, a1, a2
 	csetaddr           ca0, ca0, a2
 	csetboundsrounddown ca0, ca0, a1
-0:
 	li                 a1, 0
 	li                 a2, 0
 	cret
